@@ -10,6 +10,7 @@ const promises_1 = require("node:fs/promises");
 const node_test_1 = require("node:test");
 const node_assert_1 = __importDefault(require("node:assert"));
 const util_1 = require("@voxgig/util");
+const memfs_1 = require("memfs");
 const build_1 = require("../dist/build");
 const model_1 = require("../dist/model");
 const model_2 = require("../dist/producer/model");
@@ -43,6 +44,19 @@ function silentLog() {
 }
 function okResult(name) {
     return { ok: true, name, step: '', active: true, reload: false, errs: [], runlog: [] };
+}
+// Native separators throughout, as the CLI resolves them.
+async function includeProject(name, info) {
+    const dir = node_path_1.default.join(GEN, name, 'model');
+    await (0, promises_1.rm)(node_path_1.default.dirname(dir), { recursive: true, force: true });
+    await (0, promises_1.mkdir)(node_path_1.default.join(dir, 'api'), { recursive: true });
+    const path = node_path_1.default.join(dir, 'model.aontu');
+    await (0, promises_1.writeFile)(path, '@"./api/info.aontu"\nx: 1\n');
+    await (0, promises_1.writeFile)(node_path_1.default.join(dir, 'api', 'info.aontu'), info);
+    return { dir, path };
+}
+function plain(text) {
+    return text.replace(/\x1b\[[0-9;]*m/g, '');
 }
 const LEGACY_CONFIG = `
 @'@voxgig/model/model/.model-config/model-config.aon'
@@ -302,6 +316,50 @@ function errtext(errs) {
         const v = await b.run({ watch: false });
         node_assert_1.default.strictEqual(v.ok, false);
         node_assert_1.default.ok(0 < v.errs.length);
+    });
+    // aontu reads an fs it is handed with POSIX paths, which a native Windows
+    // path does not survive, so the disk is left to aontu's own reader.
+    (0, node_test_1.test)('disk-fs-is-not-handed-to-aontu', async () => {
+        const { dir, path } = await includeProject('ex-disk-fs', 'title: Demo\n');
+        for (const fs of [node_fs_1.default, { ...node_fs_1.default }]) {
+            const b = (0, build_1.makeBuild)({ fs, base: dir, path, res: [] }, silentLog());
+            const v = await b.run({ watch: false });
+            node_assert_1.default.ok(v.ok, errtext(v.errs));
+            node_assert_1.default.deepStrictEqual(b.model, { x: 1, title: 'Demo' });
+            node_assert_1.default.strictEqual(b.opts.fs, undefined);
+            node_assert_1.default.strictEqual(b.opts.errfs, fs);
+        }
+        const model = new model_1.Model({
+            path, base: dir, debug: 'silent', config: false,
+        });
+        const br = await model.run();
+        node_assert_1.default.ok(br.ok, errtext(br.errs));
+        node_assert_1.default.deepStrictEqual(model.watch.build?.model, { x: 1, title: 'Demo' });
+        node_assert_1.default.strictEqual(model.watch.build?.opts.fs, undefined);
+    });
+    (0, node_test_1.test)('included-file-error-shows-its-own-line', async () => {
+        const { dir, path } = await includeProject('ex-disk-fs-err', 'x: 2\n');
+        const b = (0, build_1.makeBuild)({ fs: node_fs_1.default, base: dir, path, res: [] }, silentLog());
+        const v = await b.run({ watch: false });
+        node_assert_1.default.strictEqual(v.ok, false);
+        node_assert_1.default.ok(plain(errtext(v.errs)).includes('info.aontu:1:4\n  1 | x: 2'), plain(errtext(v.errs)));
+    });
+    (0, node_test_1.test)('supplied-fs-reaches-aontu', async () => {
+        const { fs } = (0, memfs_1.memfs)({
+            '/proj/model/model.aontu': '@"./api/info.aontu"\nx: 1\n',
+            '/proj/model/api/info.aontu': 'title: Demo\n',
+            '/proj/model/clash.aontu': '@"./api/clash.aontu"\nx: 1\n',
+            '/proj/model/api/clash.aontu': 'x: 2\n',
+        });
+        const build = (path) => (0, build_1.makeBuild)({ fs: fs, base: '/proj/model', path, res: [] }, silentLog());
+        const b = build('/proj/model/model.aontu');
+        const v = await b.run({ watch: false });
+        node_assert_1.default.ok(v.ok, errtext(v.errs));
+        node_assert_1.default.deepStrictEqual(b.model, { x: 1, title: 'Demo' });
+        node_assert_1.default.strictEqual(b.opts.fs, fs);
+        const bad = await build('/proj/model/clash.aontu').run({ watch: false });
+        node_assert_1.default.strictEqual(bad.ok, false);
+        node_assert_1.default.ok(plain(errtext(bad.errs)).includes('clash.aontu:1:4\n  1 | x: 2'), plain(errtext(bad.errs)));
     });
     // A project still on model-config.aon is moved to model-config.aontu: the
     // file is renamed and each .aon include points at .aontu, in any quote

@@ -5,6 +5,8 @@ package model
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -144,4 +146,45 @@ func TestInvalidateCacheForcesResolve(t *testing.T) {
 	if r.calls != 2 {
 		t.Fatalf("resolve calls = %d, want 2 (InvalidateCache forces re-resolve)", r.calls)
 	}
+}
+
+// A relative include resolves from the folder of the file that holds it, at
+// native paths, and an error inside it shows that file's own line. Mirrors
+// disk-fs-is-not-handed-to-aontu and included-file-error-shows-its-own-line
+// in ts/test/extra.test.ts.
+func TestIncludeFromNestedFolder(t *testing.T) {
+	build := func(info string) (*Build, *BuildResult) {
+		dir := filepath.Join(t.TempDir(), "model")
+		if err := os.MkdirAll(filepath.Join(dir, "api"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, dir, "model.aontu", "@\"./api/info.aontu\"\nx: 1\n")
+		writeFile(t, filepath.Join(dir, "api"), "info.aontu", info)
+		b := NewBuild(BuildSpec{Path: filepath.Join(dir, "model.aontu"), Base: dir})
+		return b, b.Run(false)
+	}
+
+	b, br := build("title: Demo\n")
+	if !br.OK {
+		t.Fatalf("include did not resolve: %v", br.Errs)
+	}
+	if b.Model["title"] != "Demo" || b.Model["x"] != int64(1) {
+		t.Fatalf("model = %#v", b.Model)
+	}
+
+	_, bad := build("x: 2\n")
+	if bad.OK {
+		t.Fatal("expected the conflict inside the include to fail the build")
+	}
+	var text strings.Builder
+	for _, err := range bad.Errs {
+		text.WriteString(plain(err.Error()))
+	}
+	if !strings.Contains(text.String(), "info.aontu:1:4\n  1 | x: 2") {
+		t.Fatalf("error does not show the included line:\n%s", text.String())
+	}
+}
+
+func plain(text string) string {
+	return regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(text, "")
 }
