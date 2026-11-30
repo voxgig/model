@@ -1,6 +1,8 @@
 /* Copyright © 2021-2024 Voxgig Ltd, MIT License. */
 
 
+import NodeFs from 'node:fs'
+
 import { Aontu } from 'aontu'
 
 
@@ -182,7 +184,10 @@ class BuildImpl implements Build {
       const modelErrs: any[] = []
       this.opts.err = modelErrs
       this.opts.deps = this.deps
-      this.opts.fs = this.fs
+      // aontu reads an fs it is handed with POSIX paths, which a native
+      // Windows path does not survive; error excerpts read through errfs.
+      this.opts.fs = readsDisk(this.fs) ? undefined : this.fs
+      this.opts.errfs = this.fs
 
       try {
         this.model = this.aontu.generate(src, this.opts)
@@ -231,6 +236,13 @@ class BuildImpl implements Build {
 function mtime(fs: any, path: string): number {
   try { return fs.statSync(path).mtimeMs }
   catch { return -1 }
+}
+
+
+function readsDisk(fs: any): boolean {
+  return NodeFs.readFileSync === fs.readFileSync &&
+    NodeFs.statSync === fs.statSync &&
+    NodeFs.existsSync === fs.existsSync
 }
 
 

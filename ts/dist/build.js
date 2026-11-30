@@ -1,7 +1,11 @@
 "use strict";
 /* Copyright © 2021-2024 Voxgig Ltd, MIT License. */
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.makeBuild = makeBuild;
+const node_fs_1 = __importDefault(require("node:fs"));
 const aontu_1 = require("aontu");
 class BuildImpl {
     constructor(spec, log) {
@@ -124,7 +128,10 @@ class BuildImpl {
             const modelErrs = [];
             this.opts.err = modelErrs;
             this.opts.deps = this.deps;
-            this.opts.fs = this.fs;
+            // aontu reads an fs it is handed with POSIX paths, which a native
+            // Windows path does not survive; error excerpts read through errfs.
+            this.opts.fs = readsDisk(this.fs) ? undefined : this.fs;
+            this.opts.errfs = this.fs;
             try {
                 this.model = this.aontu.generate(src, this.opts);
             }
@@ -170,6 +177,11 @@ function mtime(fs, path) {
     catch {
         return -1;
     }
+}
+function readsDisk(fs) {
+    return node_fs_1.default.readFileSync === fs.readFileSync &&
+        node_fs_1.default.statSync === fs.statSync &&
+        node_fs_1.default.existsSync === fs.existsSync;
 }
 function makeBuild(spec, log) {
     return new BuildImpl(spec, log);

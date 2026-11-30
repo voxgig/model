@@ -7,6 +7,7 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert'
 
 import { prettyPino } from '@voxgig/util'
+import { memfs } from 'memfs'
 
 import { makeBuild } from '../dist/build'
 import { Model } from '../dist/model'
@@ -52,6 +53,21 @@ function silentLog() {
 
 function okResult(name: string) {
   return { ok: true, name, step: '', active: true, reload: false, errs: [], runlog: [] }
+}
+
+// Native separators throughout, as the CLI resolves them.
+async function includeProject(name: string, info: string) {
+  const dir = Path.join(GEN, name, 'model')
+  await rm(Path.dirname(dir), { recursive: true, force: true })
+  await mkdir(Path.join(dir, 'api'), { recursive: true })
+  const path = Path.join(dir, 'model.aontu')
+  await writeFile(path, '@"./api/info.aontu"\nx: 1\n')
+  await writeFile(Path.join(dir, 'api', 'info.aontu'), info)
+  return { dir, path }
+}
+
+function plain(text: string) {
+  return text.replace(/\x1b\[[0-9;]*m/g, '')
 }
 
 
@@ -365,6 +381,69 @@ describe('extra', () => {
     const v = await b.run({ watch: false })
     assert.strictEqual(v.ok, false)
     assert.ok(0 < v.errs.length)
+  })
+
+
+  // aontu reads an fs it is handed with POSIX paths, which a native Windows
+  // path does not survive, so the disk is left to aontu's own reader.
+  test('disk-fs-is-not-handed-to-aontu', async () => {
+    const { dir, path } = await includeProject('ex-disk-fs', 'title: Demo\n')
+
+    for (const fs of [Fs, { ...Fs }]) {
+      const b = makeBuild({ fs, base: dir, path, res: [] }, silentLog())
+      const v = await b.run({ watch: false })
+
+      assert.ok(v.ok, errtext(v.errs))
+      assert.deepStrictEqual(b.model, { x: 1, title: 'Demo' })
+      assert.strictEqual(b.opts.fs, undefined)
+      assert.strictEqual(b.opts.errfs, fs)
+    }
+
+    const model = new Model({
+      path, base: dir, debug: 'silent', config: false,
+    } as any)
+    const br = await model.run()
+
+    assert.ok(br.ok, errtext(br.errs))
+    assert.deepStrictEqual(model.watch.build?.model, { x: 1, title: 'Demo' })
+    assert.strictEqual(model.watch.build?.opts.fs, undefined)
+  })
+
+
+  test('included-file-error-shows-its-own-line', async () => {
+    const { dir, path } = await includeProject('ex-disk-fs-err', 'x: 2\n')
+
+    const b = makeBuild({ fs: Fs, base: dir, path, res: [] }, silentLog())
+    const v = await b.run({ watch: false })
+
+    assert.strictEqual(v.ok, false)
+    assert.ok(plain(errtext(v.errs)).includes('info.aontu:1:4\n  1 | x: 2'),
+      plain(errtext(v.errs)))
+  })
+
+
+  test('supplied-fs-reaches-aontu', async () => {
+    const { fs } = memfs({
+      '/proj/model/model.aontu': '@"./api/info.aontu"\nx: 1\n',
+      '/proj/model/api/info.aontu': 'title: Demo\n',
+      '/proj/model/clash.aontu': '@"./api/clash.aontu"\nx: 1\n',
+      '/proj/model/api/clash.aontu': 'x: 2\n',
+    })
+    const build = (path: string) =>
+      makeBuild({ fs: fs as any, base: '/proj/model', path, res: [] }, silentLog())
+
+    const b = build('/proj/model/model.aontu')
+    const v = await b.run({ watch: false })
+
+    assert.ok(v.ok, errtext(v.errs))
+    assert.deepStrictEqual(b.model, { x: 1, title: 'Demo' })
+    assert.strictEqual(b.opts.fs, fs)
+
+    const bad = await build('/proj/model/clash.aontu').run({ watch: false })
+
+    assert.strictEqual(bad.ok, false)
+    assert.ok(plain(errtext(bad.errs)).includes('clash.aontu:1:4\n  1 | x: 2'),
+      plain(errtext(bad.errs)))
   })
 
 
