@@ -1,0 +1,60 @@
+From 5d6367f220a4b64906a726a76b9db436eab9e5a6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 19:40:50 +0000
+Subject: [PATCH] Run the macOS jobs only nightly
+
+Every voxgig repository shares a small pool of macOS runners, so push and
+pull-request runs queued for hours behind each other. The ts and go jobs'
+macOS legs now run on a new nightly schedule, or on a new dispatch that
+sets macos; Linux and Windows still run on every push and pull request.
+
+Delivery `issues-2026-12-followups`, task `fu5-macos-nightly`.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01U3n7wX81R76MSZS5owB2sc
+---
+ .github/workflows/build.yml | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 8e3fd47..a805351 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -8,6 +8,16 @@ on:
+     branches: [ main ]
+   pull_request:
+     branches: [ main ]
++  # Every voxgig repository shares a small pool of macOS runners, so macOS
++  # runs only on this schedule, or on a dispatch that sets macos.
++  schedule:
++    - cron: '53 0 * * *'
++  workflow_dispatch:
++    inputs:
++      macos:
++        description: Run the macOS jobs too
++        type: boolean
++        default: false
+ 
+ jobs:
+   ts:
+@@ -16,6 +26,8 @@ jobs:
+       matrix:
+         os: [ubuntu-latest, windows-latest, macos-latest]
+         node-version: [24.x]
++        exclude:
++          - os: ${{ (github.event_name == 'schedule' || inputs.macos) && 'none' || 'macos-latest' }}
+ 
+     runs-on: ${{ matrix.os }}
+ 
+@@ -38,6 +50,8 @@ jobs:
+       fail-fast: false
+       matrix:
+         os: [ubuntu-latest, windows-latest, macos-latest]
++        exclude:
++          - os: ${{ (github.event_name == 'schedule' || inputs.macos) && 'none' || 'macos-latest' }}
+ 
+     runs-on: ${{ matrix.os }}
+ 
+-- 
+2.43.0
+
