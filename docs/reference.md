@@ -166,14 +166,14 @@ sys: model: action: {
 }
 
 # Optional explicit run order (comma-separated action names).
-# When omitted, every declared action runs in declaration order.
+# When omitted or empty, every declared action runs in name order.
 sys: model: order: action: 'genTypes,genDocs'
 ```
 
 | Config key | Type | Meaning |
 |------------|------|---------|
 | `sys.model.action.<name>.load` | string | Module path for the action, relative to the project root, without file extension. **Required** for each action. |
-| `sys.model.order.action` | string | Comma-separated action names defining run order. Names are split on commas and surrounding whitespace; empty entries are ignored. If absent, the order is the key order of `sys.model.action`. |
+| `sys.model.order.action` | string | Comma-separated action names defining run order. Names are split on commas and surrounding whitespace; empty entries are ignored. If absent or empty, the actions run in name order: the keys of `sys.model.action` sorted by byte, the same in both implementations. Unification sorts map keys, so declaration order is not kept; set this key when one action depends on another. |
 
 > Backwards compatibility: if `sys.model.action` is absent, `sys.model.builders`
 > is read instead.

@@ -6,6 +6,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.local_producer = void 0;
 const path_1 = __importDefault(require("path"));
 const ORDERING_SPLIT_RE = /\s*,+\s*/;
+// Go sorts strings by byte; Object.keys puts integer-like keys first.
+function byteOrder(a, b) {
+    return Buffer.compare(Buffer.from(a), Buffer.from(b));
+}
 // Runs any producers local to the repo.
 const local_producer = async (build, ctx) => {
     ctx.state.local = (ctx.state.local || {});
@@ -20,9 +24,13 @@ const local_producer = async (build, ctx) => {
             // NOTE: backwards compat
             config.sys?.model?.builders ||
             {};
-        let ordering = config.sys?.model?.order?.action;
-        ordering = null == ordering ? Object.keys(actions) :
-            ordering.split(ORDERING_SPLIT_RE).filter((n) => null != n && '' != n);
+        // The package's base config defaults order.action to '', which means
+        // no order was given.
+        let ordering = (config.sys?.model?.order?.action || '')
+            .split(ORDERING_SPLIT_RE).filter((n) => '' != n);
+        if (0 === ordering.length) {
+            ordering = Object.keys(actions).sort(byteOrder);
+        }
         // load actions
         for (let name of ordering) {
             let actiondef = actions[name];

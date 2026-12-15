@@ -151,9 +151,13 @@ sys: model: action: {
 sys: model: order: action: 'genTypes,genDocs,lint'
 ```
 
-Omit `order.action` to run every declared action in declaration order. Naming an
-action in `order.action` that has no definition fails the build with a clear
-error.
+Omit `order.action` to run every declared action in name order: the action
+names sorted by byte, so `genDocs` runs before `genTypes` whatever order the
+config declares them in. Unification sorts the keys of every map, so the order
+of declaration does not survive into the build. An empty `order.action`, which
+is the default the package's base config sets, counts as omitted. When one
+action reads what another writes, set `order.action`. Naming an action in
+`order.action` that has no definition fails the build with a clear error.
 
 Control **when** an action runs with its `step` export:
 

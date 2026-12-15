@@ -522,3 +522,39 @@ func TestConfigFailedWriteLeavesNoPartialFile(t *testing.T) {
 		t.Fatalf(".model-config holds %s", got)
 	}
 }
+
+// With no order, actions run in byte order of their names, as the
+// TypeScript port does. The package's base config defaults
+// sys.model.order.action to "", which counts as no order.
+func TestConfigEmptyOrderRunsInNameOrder(t *testing.T) {
+	dir := t.TempDir()
+	mdir := filepath.Join(dir, "model")
+	cdir := filepath.Join(mdir, ".model-config")
+	if err := os.MkdirAll(cdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, mdir, "model.aontu", "x: 1\n")
+	writeFile(t, cdir, "model-config.aontu",
+		"sys: model: action: { zeta: load: 'z', alpha: load: 'a', '10': load: 't', '9': load: 'n' }\n"+
+			"sys: model: order: action: *''\n")
+
+	var order []string
+	actions := map[string]ActionDef{}
+	for _, n := range []string{"zeta", "alpha", "10", "9"} {
+		name := n
+		actions[name] = ActionDef{Run: func(_ map[string]any, _ *Build, _ *BuildContext) ActionResult {
+			order = append(order, name)
+			return ActionResult{OK: true}
+		}}
+	}
+	for i := 0; i < 5; i++ {
+		order = nil
+		m := New(ModelSpec{Path: filepath.Join(mdir, "model.aontu"), Actions: actions})
+		if br := m.Run(); !br.OK {
+			t.Fatalf("run failed: %v", br.Errs)
+		}
+		if got := strings.Join(order, ","); got != "10,9,alpha,zeta" {
+			t.Fatalf("action order = %s, want 10,9,alpha,zeta", got)
+		}
+	}
+}
