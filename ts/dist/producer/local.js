@@ -58,6 +58,7 @@ const local_producer = async (build, ctx) => {
     let ok = true;
     let areslog = [];
     let reload = false;
+    const errs = [];
     for (let actionDef of runActionDefs) {
         try {
             let ares = await actionDef.action(build.model, build, ctx);
@@ -65,6 +66,8 @@ const local_producer = async (build, ctx) => {
             reload = reload || ares?.reload;
             areslog.push(ares);
             if (!ok) {
+                errs.push(actionFailure(actionDef.name, ares));
+                build.errs.push(...errs);
                 break;
             }
         }
@@ -86,10 +89,26 @@ const local_producer = async (build, ctx) => {
         name: 'local',
         step: ctx.step,
         active: true,
-        errs: [],
+        errs,
         runlog: []
     };
     return pr;
 };
 exports.local_producer = local_producer;
+function actionFailure(name, ares) {
+    const why = null == ares.why ? undefined : String(ares.why);
+    const cause = ares.err;
+    const detail = [why, null == cause ? undefined : String(cause?.message ?? cause)]
+        .filter(part => null != part && '' !== part);
+    const err = new Error('Model action "' + name + '" returned ok: false' +
+        (0 < detail.length ? ': ' + detail.join(': ') : ''));
+    err.action = name;
+    if (null != why) {
+        err.why = why;
+    }
+    if (null != cause) {
+        err.cause = cause;
+    }
+    return err;
+}
 //# sourceMappingURL=local.js.map

@@ -142,7 +142,7 @@ class BuildImpl {
             }
             if (0 < modelErrs.length) {
                 hasErr = true;
-                this.errs.push(...modelErrs);
+                this.errs.push(...modelErrs.map(withMessage));
             }
         }
         this.cacheSig = hasErr ? null : this.snapshotSig();
@@ -169,6 +169,16 @@ class BuildImpl {
         }
         return true;
     }
+}
+// aontu reports a model error as a NilVal, whose text is in msg.
+function withMessage(err) {
+    if (null != err && 'object' === typeof err &&
+        'string' !== typeof err.message && 'string' === typeof err.msg) {
+        Object.defineProperty(err, 'message', {
+            value: err.msg, enumerable: false, configurable: true, writable: true,
+        });
+    }
+    return err;
 }
 function mtime(fs, path) {
     try {

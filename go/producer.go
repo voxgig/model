@@ -81,6 +81,7 @@ func LocalProducer(b *Build, ctx *BuildContext) ProducerResult {
 		}
 		if !res.OK {
 			pr.OK = false
+			pr.Errs = append(pr.Errs, &ActionError{Action: name, Why: res.Why, Err: res.Err})
 			break
 		}
 	}

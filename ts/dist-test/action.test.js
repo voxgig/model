@@ -58,5 +58,52 @@ function declare(names) {
         node_assert_1.default.ok(br.ok);
         node_assert_1.default.deepStrictEqual(RUNS, ['zeta', 'alpha', 'mid']);
     });
+    // A failed action names itself and its reason in errs, and stops the
+    // actions after it.
+    (0, node_test_1.test)('failed-action-is-recorded', async () => {
+        const p = project('failed', declare(['first', 'gen', 'last']) +
+            "sys: model: order: action: 'first,gen,last'\n", {
+            first: 'return { ok: true }',
+            gen: "return { ok: false, why: 'no definition', err: new Error('boom') }",
+            last: 'return { ok: true }',
+        });
+        RUNS.length = 0;
+        const br = await new model_1.Model({ path: p.path, debug: 'silent' }).run();
+        node_assert_1.default.strictEqual(br.ok, false);
+        node_assert_1.default.deepStrictEqual(RUNS, ['first', 'gen']);
+        node_assert_1.default.strictEqual(br.errs.length, 1);
+        const err = br.errs[0];
+        node_assert_1.default.strictEqual(err.message, 'Model action "gen" returned ok: false: no definition: boom');
+        node_assert_1.default.strictEqual(err.action, 'gen');
+        node_assert_1.default.strictEqual(err.why, 'no definition');
+        node_assert_1.default.strictEqual(err.cause.message, 'boom');
+        const producers = br.producers || [];
+        node_assert_1.default.deepStrictEqual(producers[producers.length - 1].errs, [err]);
+    });
+    (0, node_test_1.test)('failed-action-without-a-reason-is-recorded', async () => {
+        const p = project('failed-bare', declare(['gen']), { gen: 'return { ok: false }' });
+        const br = await new model_1.Model({ path: p.path, debug: 'silent' }).run();
+        node_assert_1.default.strictEqual(br.ok, false);
+        node_assert_1.default.deepStrictEqual(br.errs.map((e) => e.message), ['Model action "gen" returned ok: false']);
+        node_assert_1.default.strictEqual(br.errs[0].why, undefined);
+        node_assert_1.default.strictEqual(br.errs[0].cause, undefined);
+    });
+    (0, node_test_1.test)('failed-action-err-may-be-text', async () => {
+        const p = project('failed-text', declare(['gen']), { gen: "return { ok: false, err: 'bad input', why: '' }" });
+        const br = await new model_1.Model({ path: p.path, debug: 'silent' }).run();
+        node_assert_1.default.deepStrictEqual(br.errs.map((e) => e.message), ['Model action "gen" returned ok: false: bad input']);
+    });
+    // aontu reports a model error as a NilVal with its text in msg; the text
+    // is also its message, which serialization does not see.
+    (0, node_test_1.test)('model-error-text-is-its-message', async () => {
+        const p = project('model-error', declare([]), {}, 'a: 1\na: 2\n');
+        const br = await new model_1.Model({ path: p.path, debug: 'silent' }).run();
+        node_assert_1.default.strictEqual(br.ok, false);
+        const err = br.errs[0];
+        node_assert_1.default.strictEqual(typeof err.msg, 'string');
+        node_assert_1.default.strictEqual(err.message, err.msg);
+        node_assert_1.default.match(err.message, /scalar_value/);
+        node_assert_1.default.ok(!Object.keys(err).includes('message'));
+    });
 });
 //# sourceMappingURL=action.test.js.map

@@ -78,6 +78,7 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
   let ok = true
   let areslog = []
   let reload = false
+  const errs: Error[] = []
 
   for (let actionDef of runActionDefs) {
     try {
@@ -87,7 +88,11 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
 
       areslog.push(ares)
 
-      if (!ok) { break }
+      if (!ok) {
+        errs.push(actionFailure(actionDef.name, ares))
+        build.errs.push(...errs)
+        break
+      }
     }
     catch (err: any) {
       if (!err.__logged__) {
@@ -108,11 +113,30 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
     name: 'local',
     step: ctx.step,
     active: true,
-    errs: [],
+    errs,
     runlog: []
   }
 
   return pr
+}
+
+
+function actionFailure(name: string, ares: any): Error {
+  const why = null == ares.why ? undefined : String(ares.why)
+  const cause = ares.err
+  const detail = [why, null == cause ? undefined : String(cause?.message ?? cause)]
+    .filter(part => null != part && '' !== part)
+
+  const err: any = new Error('Model action "' + name + '" returned ok: false' +
+    (0 < detail.length ? ': ' + detail.join(': ') : ''))
+  err.action = name
+  if (null != why) {
+    err.why = why
+  }
+  if (null != cause) {
+    err.cause = cause
+  }
+  return err
 }
 
 

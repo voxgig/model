@@ -229,9 +229,23 @@ Return `{ ok, reload }`, or nothing:
 |-------|------|---------|
 | `ok` | boolean | `false` fails the build and stops remaining actions. A missing/`null` return is treated as success. |
 | `reload` | boolean | When `true` (typically from a `pre` action that rewrote model source files), the model is re-resolved before `post` actions run. |
+| `why` | string | Optional. With `ok: false`, the reason, carried into the recorded error. |
+| `err` | `Error` or string | Optional. With `ok: false`, the underlying error, carried into the recorded error. |
+
+An action that returns `ok: false` adds one error to `BuildResult.errs`,
+which the build log reports. Its message names the action and gives the
+reason: `Model action "genDocs" returned ok: false: <why>: <err>`. The error
+also carries `action`, `why` (when given) and `cause` (the returned `err`).
+In Go, `ActionResult` has `Why` and `Err` fields, and the recorded error is
+an `*ActionError`, which unwraps to `Err`.
 
 A thrown error fails the build; the error is logged once and surfaced in
 `BuildResult.errs`.
+
+A syntax or unification error in the model is reported by the unification
+engine as a value whose text is in `msg`; the build also exposes that text
+as its `message`, so a reader of `BuildResult.errs` can use `message` for
+every entry.
 
 ### Steps
 

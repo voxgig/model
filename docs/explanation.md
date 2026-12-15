@@ -232,8 +232,9 @@ Builds aim to **fail loudly and recover cleanly**:
   to every later build. Resetting means a watcher self-heals: fix the source and
   the next rebuild succeeds.
 - Model (unification) errors, missing files, unknown or misconfigured actions,
-  and actions that throw all converge on the same outcome — `ok: false` with the
-  cause in `errs` — so callers have one thing to check.
+  and actions that throw or return `ok: false` all converge on the same
+  outcome — `ok: false` with the cause in `errs` — so callers have one thing to
+  check.
 
 
 ## Known limitations
