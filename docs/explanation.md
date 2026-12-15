@@ -80,9 +80,10 @@ CLI (bin/voxgig-model)
             └─ Build (BuildImpl)   resolve + run the producer pipeline
                  ├─ aontu          unify source into a model
                  └─ producers
-                      ├─ msg_producer     check message declarations
-                      ├─ local_producer   load & run your actions
-                      └─ model_producer   write model.json
+                      ├─ msg_producer       check message declarations
+                      ├─ snapshot_producer  serialize the model as resolved
+                      ├─ local_producer     load & run your actions
+                      └─ model_producer     write model.json
 ```
 
 | Component | File | Responsibility |
@@ -91,7 +92,8 @@ CLI (bin/voxgig-model)
 | `Config` | `ts/src/config.ts` | A specialized build for `.model-config/model-config.aontu`. |
 | `Watch` | `ts/src/watch.ts` | File watching, debouncing, the rebuild queue, dependency tracking. |
 | `Build` / `BuildImpl` | `ts/src/build.ts` | One build: resolve the model via aontu, run the producer pipeline, cache by mtime. |
-| `model_producer` | `ts/src/producer/model.ts` | Serialize the unified model to JSON. |
+| `snapshot_producer` | `ts/src/producer/model.ts` | Serialize the unified model to JSON, before the actions run. |
+| `model_producer` | `ts/src/producer/model.ts` | Write that JSON to the model file, after the actions. |
 | `local_producer` | `ts/src/producer/local.ts` | Load action modules from config and run them. |
 | types | `ts/src/types.ts` | The shared interfaces (`Build`, `BuildSpec`, `Producer`, …). |
 

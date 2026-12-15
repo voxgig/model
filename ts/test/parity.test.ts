@@ -12,7 +12,7 @@ import { prettyPino } from '@voxgig/util'
 
 import { makeBuild } from '../dist/build'
 import { rewriteAonIncludes } from '../dist/config'
-import { model_producer } from '../dist/producer/model'
+import { model_producer, snapshot_producer } from '../dist/producer/model'
 import { msg_producer } from '../dist/producer/msg'
 
 
@@ -53,11 +53,13 @@ async function buildModelJson(name: string, src: string): Promise<string> {
     fs: Fs,
     base,
     path: Path.join(base, 'model.aontu'),
-    // As the Model wires them: the msg check first (pre), then the model
-    // producer (post). A row therefore asserts both that the source passes
-    // the built-in checks and that it serializes to the expected bytes.
+    // As the Model wires them: the msg check first (pre), then the snapshot
+    // and the model producer (post). A row therefore asserts both that the
+    // source passes the built-in checks and that it serializes to the
+    // expected bytes.
     res: [
       { path: '/', build: msg_producer },
+      { path: '/', build: snapshot_producer },
       { path: '/', build: model_producer },
     ],
   }, log)

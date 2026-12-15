@@ -489,8 +489,9 @@ built on top of the `local_producer`.
 The default `Model` pipeline is, in order:
 
 1. `msg_producer` — checks the message declarations.
-2. `local_producer` — loads and runs project actions.
-3. `model_producer` — serializes and writes the unified model.
+2. `snapshot_producer` — serializes the unified model.
+3. `local_producer` — loads and runs project actions.
+4. `model_producer` — writes the serialized model.
 
 The model file is written last, after every `post` action has succeeded. A
 build that fails, whether in the model, in the message check or in an action,
@@ -498,6 +499,11 @@ leaves the previous model file in place, so it always matches the outputs of
 the last build that succeeded. An action that wants the model reads
 `build.model`, not the model file, which on a run is still the previous
 build's.
+
+The model file holds the model as it was resolved. An action receives the
+model object itself and may change it, and the change is there for a later
+action to read, but the file is serialized before the `post` actions run, so
+nothing an action adds or removes reaches it.
 
 ### `msg_producer`
 
@@ -509,15 +515,23 @@ build's.
   [Message declarations](#message-declarations) for the shapes and the checks.
   A model with no messages, or with only a legacy chain, always passes.
 
+### `snapshot_producer`
+
+- **Runs:** `post` phase only, before `local_producer`.
+- **Effect:** serializes `build.model` to pretty JSON and keeps the text in
+  `ctx.state.snapshot` for `model_producer`. Object keys are emitted in
+  lexical UTF-8 byte order (arrays keep their order), two-space indent, no
+  trailing newline — byte-for-byte identical across the TypeScript and Go
+  implementations.
+
 ### `model_producer`
 
 - **Runs:** `post` phase only, after `local_producer`.
-- **Effect:** writes `build.model` as pretty JSON to
+- **Effect:** writes the serialized model to
   `<opts.base>/<root-file-name>.json` (the root file's basename with its
-  extension replaced by `.json`). Object keys are emitted in lexical UTF-8
-  byte order (arrays keep their order), two-space indent, no trailing
-  newline — byte-for-byte identical across the TypeScript and Go
-  implementations.
+  extension replaced by `.json`). In a pipeline without `snapshot_producer`
+  it serializes `build.model` itself, as that producer does, at the point
+  where it runs.
 - **Idempotent:** if the target file already contains identical JSON, the write
   is skipped to avoid mtime churn that would invalidate caches and re-trigger
   watchers.

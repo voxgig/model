@@ -216,11 +216,17 @@ Other notes:
   the shared specs in `test/spec/*.tsv`, which `ts/test/parity.test.ts` and
   `go/parity_test.go` both run — add rows there rather than inline
   expectations, so both languages are covered by one fixture.
-- **The model file is written last.** The `Model` pipeline is
-  `msg_producer`, `local_producer`, `model_producer` in both ports
-  (`ts/src/model.ts`, `go/model.go`), so a failed action stops the build
-  before the model file is written, and the previous model file stays beside
-  the outputs of the last build that succeeded. Keep that order.
+- **The model file is written last, and holds the model as resolved.** The
+  `Model` pipeline is `msg_producer`, `snapshot_producer`, `local_producer`,
+  `model_producer` in both ports (`ts/src/model.ts`, `go/model.go`), so a
+  failed action stops the build before the model file is written, and the
+  previous model file stays beside the outputs of the last build that
+  succeeded. Keep that order. The snapshot is what keeps the file's content:
+  an action is handed the model object and changes it (sdkgen adds derived
+  names, facts and `key$` marks, and removes keys), so serializing after the
+  actions wrote all of that into every project's `sdk.json`, which 12.1.0
+  did. A change to this pipeline is checked by regenerating a real SDK
+  project and comparing its model file byte for byte.
 - **Message declarations are checked, not transformed.** `main.msg` accepts
   two shapes: the legacy chain (pattern pairs nested down to the definition)
   and the declared shape, a **LIST** of definitions each holding a `pat` list
@@ -288,8 +294,9 @@ can introduce (`undefined`, `toJSON`), are locked by per-language tests
 instead.
 
 Both runners wire the pipeline as the `Model` does, less the actions —
-`msg_producer` then `model_producer` — so a row asserts that its source
-passes the built-in checks as well as serializing to the expected bytes. A row that is meant to
+`msg_producer`, `snapshot_producer`, then `model_producer` — so a row asserts
+that its source passes the built-in checks as well as serializing to the
+expected bytes. A row that is meant to
 *fail* a check therefore does not belong here; put it in the per-language
 suites (`ts/test/msg.test.ts`, `go/msg_test.go`), which mirror each other
 case for case.

@@ -169,6 +169,25 @@ describe('action', () => {
 
 
 
+  // An action may change the model it is handed, and a later action sees
+  // the change. The model file holds the model as resolved.
+  test('model-file-holds-the-model-as-resolved', async () => {
+    const p = project('as-resolved', declare(['mark', 'read']) +
+      "sys: model: order: action: 'mark,read'\n", {
+      mark: '  model.added = 1\n  delete model.a\n  model.b.c = 9\n  return { ok: true }',
+      read: '  globalThis.__actionRuns.push(JSON.stringify(model))\n  return { ok: true }',
+    }, 'a: 1\nb: c: 2\n')
+
+    RUNS.length = 0
+    const br = await new Model({ path: p.path, debug: 'silent' }).run()
+
+    assert.ok(br.ok)
+    assert.deepStrictEqual(RUNS, ['mark', 'read', '{"b":{"c":9},"added":1}'])
+    assert.strictEqual(Fs.readFileSync(p.json, 'utf8'),
+      '{\n  "a": 1,\n  "b": {\n    "c": 2\n  }\n}')
+  })
+
+
   // A dry run redirects build.fs to memory and nothing else: node:fs, held
   // by the action itself, still writes to disk.
   test('dryrun-redirects-build-fs-only', async () => {

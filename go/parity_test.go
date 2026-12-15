@@ -56,6 +56,7 @@ func buildModelJSON(t *testing.T, src string) string {
 	b := NewBuild(BuildSpec{Path: path, Base: dir,
 		Res: []ProducerDef{
 			{Path: "/", Build: MsgProducer},
+			{Path: "/", Build: SnapshotProducer},
 			{Path: "/", Build: ModelProducer},
 		}})
 	if br := b.Run(false); !br.OK {
