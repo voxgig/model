@@ -31,18 +31,7 @@ func run(args []string, stderr io.Writer) int {
 		return runInit(args[1:], stderr)
 	}
 
-	fs := flag.NewFlagSet("voxgig-model", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	watch := fs.Bool("w", false, "watch and rebuild on change")
-	dryrun := fs.Bool("y", false, "dry run (write nothing to disk)")
-	level := fs.String("g", "info", "log level: trace|debug|info|warn|error|silent")
-	noConfig := fs.Bool("no-config", false, "skip the .model-config build: no configured action runs, and the model is still written (use -y to inspect safely)")
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: voxgig-model [-w] [-y] [-g level] [-no-config] <root-file>")
-		fmt.Fprintln(stderr, "       voxgig-model init [dir]")
-		fmt.Fprintln(stderr, "<root-file> is the model's root .aontu file, such as model/model.aontu.")
-		fs.PrintDefaults()
-	}
+	fs, f := newFlags(stderr)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -63,7 +52,7 @@ func run(args []string, stderr io.Writer) int {
 		return 1
 	}
 
-	if *noConfig && !*dryrun {
+	if *f.noConfig && !*f.dryrun {
 		fmt.Fprintln(stderr,
 			"WARNING: -no-config skips the .model-config build, so no configured")
 		fmt.Fprintln(stderr,
@@ -72,16 +61,16 @@ func run(args []string, stderr io.Writer) int {
 			"  whatever those actions contribute. Use -y to inspect without writing.")
 	}
 
-	enableConfig := !*noConfig
+	enableConfig := !*f.noConfig
 	m := model.New(model.ModelSpec{
 		Path:   abs,
 		Base:   filepath.Dir(abs),
-		Dryrun: *dryrun,
+		Dryrun: *f.dryrun,
 		Config: &enableConfig,
-		Log:    model.NewLog(*level),
+		Log:    model.NewLog(*f.level),
 	})
 
-	if *watch {
+	if *f.watch {
 		reportErrs(m.Start(), stderr)
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -95,6 +84,33 @@ func run(args []string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// docsURL is the CLI reference the usage text points to.
+const docsURL = "https://github.com/voxgig/model/blob/main/docs/reference.md#command-line-interface"
+
+type cliFlags struct {
+	watch, dryrun, noConfig *bool
+	level                   *string
+}
+
+func newFlags(stderr io.Writer) (*flag.FlagSet, cliFlags) {
+	fs := flag.NewFlagSet("voxgig-model", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	f := cliFlags{
+		watch:    fs.Bool("w", false, "watch and rebuild on change"),
+		dryrun:   fs.Bool("y", false, "dry run: Build.FS writes to memory; an action writing another way still writes to disk"),
+		level:    fs.String("g", "info", "log level: trace|debug|info|warn|error|silent"),
+		noConfig: fs.Bool("no-config", false, "skip the .model-config build: no configured action runs, and the model is still written (use -y to inspect safely)"),
+	}
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: voxgig-model [-w] [-y] [-g level] [-no-config] <root-file>")
+		fmt.Fprintln(stderr, "       voxgig-model init [dir]")
+		fmt.Fprintln(stderr, "<root-file> is the model's root .aontu file, such as model/model.aontu.")
+		fs.PrintDefaults()
+		fmt.Fprintln(stderr, "See also: "+docsURL)
+	}
+	return fs, f
 }
 
 // runInit scaffolds a starter model and config under <dir>/model.

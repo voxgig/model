@@ -80,7 +80,7 @@ if (!result.ok) throw new Error(result.errs.join('; '))
   you declare in config and that receive the unified model.
 - **Watches** source and config files and rebuilds incrementally, tracking
   imports as dependencies.
-- **Previews** safely with `--dryrun` (writes redirected to an in-memory
+- **Previews** with `--dryrun` (writes through `build.fs` go to an in-memory
   filesystem), and can build against any `fs` implementation.
 
 

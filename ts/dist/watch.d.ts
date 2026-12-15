@@ -14,6 +14,7 @@ declare class Watch {
     stopped: boolean;
     idle: number;
     intervalId: ReturnType<typeof setInterval> | undefined;
+    unready?: () => void;
     startTime: number;
     running: boolean;
     lastChange: ChangeItem;
@@ -27,7 +28,8 @@ declare class Watch {
     };
     constructor(bspec: BuildSpec, log: Log);
     ensureFSW(): FSWatcher;
-    start(initial?: boolean): void;
+    start(initial?: boolean): Promise<BuildResult | undefined>;
+    listening(fsw: FSWatcher): Promise<void>;
     canon(path: string): string;
     handleChange(path: string): void;
     drain(): Promise<void>;

@@ -81,6 +81,7 @@ func LocalProducer(b *Build, ctx *BuildContext) ProducerResult {
 		}
 		if !res.OK {
 			pr.OK = false
+			pr.Errs = append(pr.Errs, &ActionError{Action: name, Why: res.Why, Err: res.Err})
 			break
 		}
 	}
@@ -109,17 +110,19 @@ func actionOrder(b *Build) []string {
 	return names
 }
 
-// configOrder reads the action order from a config model: an explicit
-// sys.model.order.action string, otherwise the sorted keys of
-// sys.model.action.
+// configOrder reads the action order from a config model: the names in
+// sys.model.order.action, otherwise the keys of sys.model.action in byte
+// order. The package's base config defaults order.action to "".
 func configOrder(m map[string]any) []string {
 	model := nestedMap(m, "sys", "model")
 	if model == nil {
 		return nil
 	}
 	if order := asMap(model["order"]); order != nil {
-		if s, ok := order["action"].(string); ok && s != "" {
-			return splitOrder(s)
+		if s, ok := order["action"].(string); ok {
+			if names := splitOrder(s); len(names) > 0 {
+				return names
+			}
 		}
 	}
 	if action := asMap(model["action"]); len(action) > 0 {

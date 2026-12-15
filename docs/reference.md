@@ -35,7 +35,7 @@ generated model JSON is written next to the root file.
 | `--model <file>` | `-m` | string | first positional | Root model file path. |
 | `--watch` | `-w` | boolean | `false` | Watch source and config files; rebuild on change. Runs until interrupted. |
 | `--debug <level>` | `-g` | string | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`. |
-| `--dryrun` | `-y` | boolean | `false` | Resolve and run the build, but redirect all file writes to an in-memory filesystem (nothing touches disk). |
+| `--dryrun` | `-y` | boolean | `false` | Resolve and run the build, with `build.fs` writing to memory. The model file and anything an action writes through `build.fs` stay off disk; an action that writes another way, such as its own `node:fs` or a child process, still writes to disk, and can check `build.dryrun`. |
 | `--build <jsonic>` | `-b` | string | `''` | A [jsonic](https://github.com/jsonic-lang/jsonic) document of build arguments, exposed to actions as `build.args`. |
 | `--no-config` | | boolean | `false` | Skip the `.model-config` build entirely: nothing is auto-created, no config-declared actions run, and the model is built on its own. |
 | `--help` | `-h` | boolean | | Print usage and exit. |
@@ -166,14 +166,14 @@ sys: model: action: {
 }
 
 # Optional explicit run order (comma-separated action names).
-# When omitted, every declared action runs in declaration order.
+# When omitted or empty, every declared action runs in name order.
 sys: model: order: action: 'genTypes,genDocs'
 ```
 
 | Config key | Type | Meaning |
 |------------|------|---------|
 | `sys.model.action.<name>.load` | string | Module path for the action, relative to the project root, without file extension. **Required** for each action. |
-| `sys.model.order.action` | string | Comma-separated action names defining run order. Names are split on commas and surrounding whitespace; empty entries are ignored. If absent, the order is the key order of `sys.model.action`. |
+| `sys.model.order.action` | string | Comma-separated action names defining run order. Names are split on commas and surrounding whitespace; empty entries are ignored. If absent or empty, the actions run in name order: the keys of `sys.model.action` sorted by byte, the same in both implementations. Unification sorts map keys, so declaration order is not kept; set this key when one action depends on another. |
 
 > Backwards compatibility: if `sys.model.action` is absent, `sys.model.builders`
 > is read instead.
@@ -229,9 +229,23 @@ Return `{ ok, reload }`, or nothing:
 |-------|------|---------|
 | `ok` | boolean | `false` fails the build and stops remaining actions. A missing/`null` return is treated as success. |
 | `reload` | boolean | When `true` (typically from a `pre` action that rewrote model source files), the model is re-resolved before `post` actions run. |
+| `why` | string | Optional. With `ok: false`, the reason, carried into the recorded error. |
+| `err` | `Error` or string | Optional. With `ok: false`, the underlying error, carried into the recorded error. |
+
+An action that returns `ok: false` adds one error to `BuildResult.errs`,
+which the build log reports. Its message names the action and gives the
+reason: `Model action "genDocs" returned ok: false: <why>: <err>`. The error
+also carries `action`, `why` (when given) and `cause` (the returned `err`).
+In Go, `ActionResult` has `Why` and `Err` fields, and the recorded error is
+an `*ActionError`, which unwraps to `Err`.
 
 A thrown error fails the build; the error is logged once and surfaced in
 `BuildResult.errs`.
+
+A syntax or unification error in the model is reported by the unification
+engine as a value whose text is in `msg`; the build also exposes that text
+as its `message`, so a reader of `BuildResult.errs` can use `message` for
+every entry.
 
 ### Steps
 
@@ -300,7 +314,7 @@ const { local_producer } = require('@voxgig/model/dist/producer/local')
 class Model {
   constructor(mspec: ModelSpec)
   run(): Promise<BuildResult>            // build once
-  start(): Promise<void | BuildResult>   // build once, then watch and rebuild
+  start(): Promise<BuildResult | undefined>  // build once, then watch and rebuild
   stop(): Promise<void>                  // stop all watchers
   fs: any                                // the (possibly dryrun) fs in use
   log: Log                               // the pino logger
@@ -311,10 +325,12 @@ class Model {
   model `BuildResult`. If the config build fails, its result is returned
   instead.
 - `start()` performs the initial build, then watches both the model files and
-  the config files, rebuilding on change. It resolves once watching has begun
-  (the initial build is enqueued asynchronously). On a failed initial config
-  build it resolves with that result. **Always call `stop()`** to release
-  watchers, or the process stays alive.
+  the config files, rebuilding on change. It resolves with the initial model
+  `BuildResult` once the file watchers are listening, so a change written
+  after it resolves is rebuilt; a failed initial model build still leaves the
+  watchers running, so fixing the source rebuilds. On a failed initial config
+  build it resolves with that result and does not watch. **Always call
+  `stop()`** to release watchers, or the process stays alive.
 - `stop()` clears the watch interval and closes the file watchers for both the
   model and config. A later `start()` watches again, with new watchers.
 
@@ -323,15 +339,15 @@ class Model {
 ```ts
 interface ModelSpec {
   path?: string        // root model file path
-  base?: string        // model base directory (defaults from path)
+  base?: string        // model base directory (default: the directory of path)
   require?: any        // project root used to resolve action modules
   buildargs?: any      // build arguments, exposed as build.args
   debug?: boolean | string  // log level (string) or true => 'debug'
-  dryrun?: boolean     // redirect writes to an in-memory fs
+  dryrun?: boolean     // build.fs writes to memory; other writes still reach disk
   config?: boolean     // resolve .model-config (default true); false skips it
   idle?: number        // watch debounce in ms (default 111)
   fs?: any             // a custom fs implementation (e.g. memfs)
-  log?: Log            // a pre-built pino logger
+  log?: Log            // a pino logger to write to (default: one built from debug)
   watch?: {            // which filesystem events trigger rebuilds
     mod?: boolean      //   modifications (default true)
     add?: boolean      //   additions     (default false)
@@ -473,13 +489,20 @@ built on top of the `local_producer`.
 The default `Model` pipeline is, in order:
 
 1. `msg_producer` — checks the message declarations.
-2. `model_producer` — serializes and writes the unified model.
-3. `local_producer` — loads and runs project actions.
+2. `local_producer` — loads and runs project actions.
+3. `model_producer` — serializes and writes the unified model.
+
+The model file is written last, after every `post` action has succeeded. A
+build that fails, whether in the model, in the message check or in an action,
+leaves the previous model file in place, so it always matches the outputs of
+the last build that succeeded. An action that wants the model reads
+`build.model`, not the model file, which on a run is still the previous
+build's.
 
 ### `msg_producer`
 
 - **Runs:** both phases, and first in the pipeline — so a bad declaration fails
-  the build before `model_producer` writes anything. The `post` check is not
+  the build before any action runs or `model_producer` writes anything. The `post` check is not
   redundant: a `pre` action that requests a `reload` replaces the model *after*
   the pre phase, and only the second check runs against the regenerated model.
 - **Effect:** validates the message declarations in `main.msg`. See
@@ -488,7 +511,7 @@ The default `Model` pipeline is, in order:
 
 ### `model_producer`
 
-- **Runs:** `post` phase only.
+- **Runs:** `post` phase only, after `local_producer`.
 - **Effect:** writes `build.model` as pretty JSON to
   `<opts.base>/<root-file-name>.json` (the root file's basename with its
   extension replaced by `.json`). Object keys are emitted in lexical UTF-8
@@ -501,9 +524,12 @@ The default `Model` pipeline is, in order:
 
 ### `local_producer`
 
-- **Runs:** both phases. On first call it loads the action modules declared in
-  the config (resolving each `load` against the project root) and caches them in
-  `ctx.state.local`.
+- **Runs:** both phases. On its first call in a build it loads the action
+  modules declared in the config (resolving each `load` against the project
+  root) and keeps them in `ctx.state.local` for that build, with their resolved
+  paths in `ctx.state.local.files`. A module whose file has changed since it
+  was last loaded is loaded again, so an edited action takes effect on the
+  next build; in watch mode those files are watched too.
 - **Effect:** runs the actions whose `step` matches the current phase (`pre`
   actions in `pre`, `post` actions in `post`, `all` actions in both), in the
   configured order. Propagates each action's `ok` and `reload`.
@@ -535,8 +561,8 @@ A `Model` orchestrates up to **two** builds:
 - The **config build** resolves `.model-config/model-config.aontu` (writing
   `model-config.json`) and, via an internal trigger producer, drives the main
   model build.
-- The **model build** resolves your root model (writing `model.json`) and runs
-  your actions.
+- The **model build** resolves your root model, runs your actions, and then
+  writes `model.json`.
 
 In watch mode both the model's source files and the config's source files are
 watched; a change to either rebuilds the model.

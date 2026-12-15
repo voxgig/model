@@ -80,8 +80,9 @@ CLI (bin/voxgig-model)
             └─ Build (BuildImpl)   resolve + run the producer pipeline
                  ├─ aontu          unify source into a model
                  └─ producers
-                      ├─ model_producer   write model.json
-                      └─ local_producer   load & run your actions
+                      ├─ msg_producer     check message declarations
+                      ├─ local_producer   load & run your actions
+                      └─ model_producer   write model.json
 ```
 
 | Component | File | Responsibility |
@@ -150,8 +151,10 @@ resolves **two** models:
 1. The **config build** unifies the config file into a config model and writes
    `model-config.json`. Its declarations (`sys.model.action`, `sys.model.order`)
    tell the main build what to do.
-2. The **model build** unifies your root model, writes `model.json`, and runs
-   the actions the config declared.
+2. The **model build** unifies your root model, runs the actions the config
+   declared, and then writes `model.json`. A failed action stops the build
+   before the write, so the previous `model.json` stays beside the outputs
+   the previous build generated.
 
 Treating config as just another model is deliberate: the config benefits from
 the same unification, defaults, and imports as everything else. A shared base
@@ -182,6 +185,11 @@ Watch mode is built around three ideas:
   build, coalescing the burst into one rebuild.
 - **A serial queue.** Changes enqueue build requests that drain one at a time,
   so rebuilds never overlap within a watcher.
+- **Whole rebuilds.** A rebuild runs the whole pipeline: every action runs,
+  whichever file changed. An action module whose file changed is loaded again
+  (the require cache would otherwise keep the old one), and the action files
+  are watched beside the model's own. The Go port registers actions as
+  compiled functions, so an edited Go action takes a rebuild of the program.
 
 Because the model build and config build are separate watchers, the model's
 sources and the config's sources are tracked independently; a config edit
@@ -216,9 +224,11 @@ build. A dry run of a project with no config, or with a legacy one, therefore
 builds and watches as a real run does. The same seam lets you supply any `fs` implementation to build
 entirely in memory.
 
-This is a pragmatic, internal-use safeguard — it covers the standard write
-methods, not every conceivable path to disk. An action that bypasses `build.fs`
-escapes it.
+The redirection is confined to `build.fs`; the `node:fs` module itself is
+never changed. An action that writes with its own `node:fs`, through a child
+process, or through a library that holds its own filesystem writes to disk in a
+dry run, and is expected to check `build.dryrun` instead. In Go the same holds
+for `Build.FS` and `Build.Dryrun`.
 
 
 ## Error handling philosophy
@@ -232,8 +242,9 @@ Builds aim to **fail loudly and recover cleanly**:
   to every later build. Resetting means a watcher self-heals: fix the source and
   the next rebuild succeeds.
 - Model (unification) errors, missing files, unknown or misconfigured actions,
-  and actions that throw all converge on the same outcome — `ok: false` with the
-  cause in `errs` — so callers have one thing to check.
+  and actions that throw or return `ok: false` all converge on the same
+  outcome — `ok: false` with the cause in `errs` — so callers have one thing to
+  check.
 
 
 ## Known limitations
@@ -246,9 +257,10 @@ than hidden:
   and a model file change at the very same moment, two model builds can overlap.
   The per-build error reset makes this self-healing, but unifying the two
   watchers' queues is future work.
-- **Dry-run coverage.** The read-only filesystem shim covers the common write
-  methods; it is explicitly "not complete." Treat `--dryrun` as a strong
-  convenience, not a security boundary.
+- **Dry-run coverage.** Only `build.fs` is redirected, and only its common
+  write methods. A write by any other route reaches disk. Treat `--dryrun` as
+  a convenience for actions that write through `build.fs` or check
+  `build.dryrun`, not as a security boundary.
 - **Project layout assumption.** Action `load` paths resolve against the
   directory two levels up from the root model file, which bakes in the
   `project/model/model.aontu` convention.

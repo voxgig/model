@@ -1,9 +1,33 @@
 
+import NodeFs from 'node:fs'
 import Path from 'path'
 
 import type { Build, Producer, BuildContext, ProducerResult } from '../types'
 
 const ORDERING_SPLIT_RE = /\s*,+\s*/
+
+// Go sorts strings by byte; Object.keys puts integer-like keys first.
+function byteOrder(a: string, b: string) {
+  return Buffer.compare(Buffer.from(a), Buffer.from(b))
+}
+
+
+// Modification time of each action file when it was last required.
+const LOADED = new Map<string, number>()
+
+
+// Without this, the require cache serves an edited action unchanged for the
+// life of the process.
+function loadAction(actionpath: string) {
+  const file = require.resolve(actionpath)
+  const stamp = NodeFs.statSync(file).mtimeMs
+  if (LOADED.has(file) && LOADED.get(file) !== stamp) {
+    delete require.cache[file]
+  }
+  LOADED.set(file, stamp)
+  return { file, action: require(file) }
+}
+
 
 // Runs any producers local to the repo.
 const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
@@ -13,6 +37,7 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
 
   if (null == actionDefs) {
     actionDefs = ctx.state.local.actionDefs = []
+    const files: string[] = ctx.state.local.files = []
 
     let root = Path.resolve(build.path, '..', '..')
 
@@ -25,9 +50,13 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
       config.sys?.model?.builders ||
       {}
 
-    let ordering = config.sys?.model?.order?.action
-    ordering = null == ordering ? Object.keys(actions) :
-      ordering.split(ORDERING_SPLIT_RE).filter((n: string) => null != n && '' != n)
+    // The package's base config defaults order.action to '', which means
+    // no order was given.
+    let ordering = (config.sys?.model?.order?.action || '')
+      .split(ORDERING_SPLIT_RE).filter((n: string) => '' != n)
+    if (0 === ordering.length) {
+      ordering = Object.keys(actions).sort(byteOrder)
+    }
 
     // load actions
     for (let name of ordering) {
@@ -46,7 +75,8 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
 
       let actionpath = Path.join(root, actiondef.load)
 
-      let action = require(actionpath)
+      let { file, action } = loadAction(actionpath)
+      files.push(file)
 
       if (action instanceof Promise) {
         action = await action
@@ -68,6 +98,7 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
   let ok = true
   let areslog = []
   let reload = false
+  const errs: Error[] = []
 
   for (let actionDef of runActionDefs) {
     try {
@@ -77,7 +108,11 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
 
       areslog.push(ares)
 
-      if (!ok) { break }
+      if (!ok) {
+        errs.push(actionFailure(actionDef.name, ares))
+        build.errs.push(...errs)
+        break
+      }
     }
     catch (err: any) {
       if (!err.__logged__) {
@@ -98,11 +133,30 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
     name: 'local',
     step: ctx.step,
     active: true,
-    errs: [],
+    errs,
     runlog: []
   }
 
   return pr
+}
+
+
+function actionFailure(name: string, ares: any): Error {
+  const why = null == ares.why ? undefined : String(ares.why)
+  const cause = ares.err
+  const detail = [why, null == cause ? undefined : String(cause?.message ?? cause)]
+    .filter(part => null != part && '' !== part)
+
+  const err: any = new Error('Model action "' + name + '" returned ok: false' +
+    (0 < detail.length ? ': ' + detail.join(': ') : ''))
+  err.action = name
+  if (null != why) {
+    err.why = why
+  }
+  if (null != cause) {
+    err.cause = cause
+  }
+  return err
 }
 
 

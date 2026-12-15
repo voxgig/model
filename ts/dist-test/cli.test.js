@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const node_child_process_1 = require("node:child_process");
+const node_fs_1 = require("node:fs");
 const promises_1 = require("node:fs/promises");
 const node_test_1 = require("node:test");
 const node_assert_1 = __importDefault(require("node:assert"));
@@ -87,6 +88,23 @@ const BIN = __dirname + '/../bin/voxgig-model';
         await (0, promises_1.writeFile)(dir + '/model/model.aontu', 'x: 1\nx: 2\n');
         const res = (0, node_child_process_1.spawnSync)(process.execPath, [BIN, dir + '/model/model.aontu', '--no-config', '-g', 'silent'], { encoding: 'utf8' });
         node_assert_1.default.notStrictEqual(res.status, 0, 'invalid model should exit non-zero');
+    });
+    // Every option the parser accepts, long and short, is named by --help.
+    (0, node_test_1.test)('help-names-every-option', () => {
+        const src = (0, node_fs_1.readFileSync)(BIN, 'utf8');
+        const block = src.slice(src.indexOf('parseArgs({'), src.indexOf('\n  })', src.indexOf('parseArgs({')));
+        const longs = [...block.matchAll(/^ {6}'?([a-z][a-z-]*)'?: \{/mg)].map(m => m[1]);
+        const shorts = [...block.matchAll(/short: '(.)'/g)].map(m => m[1]);
+        node_assert_1.default.ok(longs.includes('watch') && shorts.includes('w'), 'options not found in ' + BIN);
+        const res = (0, node_child_process_1.spawnSync)(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
+        node_assert_1.default.strictEqual(res.status, 0, res.stderr);
+        for (const name of longs) {
+            node_assert_1.default.match(res.stdout, new RegExp('^ +--' + name + '\\b', 'm'), '--help omits --' + name);
+        }
+        for (const name of shorts) {
+            node_assert_1.default.match(res.stdout, new RegExp('^ +-' + name + '\\b', 'm'), '--help omits -' + name);
+        }
+        node_assert_1.default.match(res.stdout, /See also: https:\/\/github\.com\/voxgig\/model\/blob\/main\/docs\/reference\.md#command-line-interface/);
     });
 });
 //# sourceMappingURL=cli.test.js.map

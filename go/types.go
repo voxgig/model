@@ -2,7 +2,10 @@
 
 package model
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 type Step string
 
@@ -59,10 +62,33 @@ func (r *BuildResult) Build() *Build {
 // the model should be re-resolved.
 type Action func(model map[string]any, b *Build, ctx *BuildContext) ActionResult
 
+// ActionResult reports an action's outcome; Why and Err explain an OK false.
 type ActionResult struct {
 	OK     bool
 	Reload bool
+	Why    string
+	Err    error
 }
+
+// ActionError is the build error for an action that returned OK false.
+type ActionError struct {
+	Action string
+	Why    string
+	Err    error
+}
+
+func (e *ActionError) Error() string {
+	msg := fmt.Sprintf("model action %q returned ok: false", e.Action)
+	if e.Why != "" {
+		msg += ": " + e.Why
+	}
+	if e.Err != nil {
+		msg += ": " + e.Err.Error()
+	}
+	return msg
+}
+
+func (e *ActionError) Unwrap() error { return e.Err }
 
 // ActionDef registers an Action to run in a given step. Unlike the
 // TypeScript port, which loads actions dynamically from a config file, Go

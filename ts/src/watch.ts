@@ -36,6 +36,7 @@ class Watch {
   stopped: boolean
   idle: number
   intervalId: ReturnType<typeof setInterval> | undefined
+  unready?: () => void
   startTime: number
   running: boolean
   lastChange: ChangeItem
@@ -49,7 +50,9 @@ class Watch {
   }
 
   constructor(bspec: BuildSpec, log: Log) {
-    this.wspec = bspec
+    // Actions such as apidef's validate build.spec against a closed shape.
+    const { idle, ...wspec } = bspec
+    this.wspec = wspec
     this.log = log
 
     this.name = bspec.name || 'model'
@@ -66,7 +69,7 @@ class Watch {
     this.lastrun = undefined
     this.stopped = false
 
-    this.idle = bspec.idle || 111
+    this.idle = idle || 111
 
     this.mode = {
       mod: null == bspec.watch?.mod ? true : true == bspec.watch?.mod,
@@ -78,7 +81,8 @@ class Watch {
 
   ensureFSW(): FSWatcher {
     if (!this.fsw) {
-      this.fsw = new FSWatcher()
+      // Starting to watch a file is not a change to it.
+      this.fsw = new FSWatcher({ ignoreInitial: true })
 
       const handleChange = this.handleChange.bind(this)
 
@@ -98,24 +102,32 @@ class Watch {
   }
 
 
-  // Begin watching. The initial build, and every subsequent rebuild, is
-  // enqueued asynchronously once the watcher settles, so nothing is returned.
-  // Pass initial=false to start watching without forcing that first build
-  // (e.g. when the caller has already produced one).
-  start(initial: boolean = true) {
+  // Runs the initial build unless initial is false, then resolves once the
+  // file watcher is listening, so a change made after that is seen.
+  async start(initial: boolean = true): Promise<BuildResult | undefined> {
     this.stopped = false
+    this.startTime = Date.now()
 
-    // A closed chokidar watcher cannot be reopened, so a restart gets a new
-    // watcher and hands it the paths already known.
-    const fresh = !this.fsw
-    const fsw = this.ensureFSW()
-    if (fresh && 0 < this.canons.length) {
-      fsw.add(this.canons.map(canon => canon.path))
+    const br = initial ? await this.run(this.name, true, '<start>') : undefined
+
+    // A failed first build records no dependencies, so fixing the root file
+    // must still rebuild.
+    if (initial && 'string' === typeof this.wspec.path && existsSync(this.wspec.path)) {
+      await this.add(this.wspec.path)
     }
 
-    this.startTime = Date.now()
-    if (initial) {
-      this.handleChange('<start>')
+    if (this.stopped) {
+      return br
+    }
+
+    // The known paths are added in one call, so chokidar's single ready
+    // event covers all of them. A closed watcher cannot be reopened, so a
+    // restart gets a new one.
+    const fresh = !this.fsw && 0 < this.canons.length
+    const fsw = this.ensureFSW()
+    const ready = fresh ? this.listening(fsw) : undefined
+    if (fresh) {
+      fsw.add(this.canons.map(canon => canon.path))
     }
 
     // Check if there have been no recent changes, if so, run build.
@@ -149,6 +161,18 @@ class Watch {
       }
 
     }, (this.idle * 1.1 / 2) | 0)
+
+    await ready
+    return br
+  }
+
+
+  // Settles on chokidar's ready event, or when the watch stops first.
+  listening(fsw: FSWatcher): Promise<void> {
+    return new Promise(resolve => {
+      this.unready = resolve
+      fsw.once('ready', () => resolve())
+    })
   }
 
 
@@ -211,8 +235,8 @@ class Watch {
     this.canons.push(canon)
     this.canonPaths.add(path)
 
-    if (!this.stopped) {
-      this.ensureFSW().add(path)
+    if (this.fsw && !this.stopped) {
+      this.fsw.add(path)
     }
   }
 
@@ -221,7 +245,7 @@ class Watch {
     let build = br.build ? br.build() : undefined
 
     if (build?.deps) {
-      let files: string[] = [build.path]
+      let files: string[] = [build.path, ...(build.ctx.state.local?.files || [])]
       for (const target of Object.keys(build.deps)) {
         files.push(...Object.keys(build.deps[target]))
       }
@@ -313,6 +337,7 @@ class Watch {
 
   async stop() {
     this.stopped = true
+    this.unready?.()
     if (this.intervalId) {
       clearInterval(this.intervalId)
       this.intervalId = undefined

@@ -74,9 +74,10 @@ await model.start()
 await model.stop()
 ```
 
-> `start()` returns once watching has begun; the first build is enqueued
-> asynchronously. Always `stop()` when done — otherwise the file watchers keep
-> the process alive.
+> `start()` runs the first build, then resolves with its `BuildResult` once the
+> file watchers are listening, so a change written after it resolves is
+> rebuilt. Always `stop()` when done — otherwise the file watchers keep the
+> process alive.
 
 
 ## Pass build arguments to actions
@@ -151,9 +152,13 @@ sys: model: action: {
 sys: model: order: action: 'genTypes,genDocs,lint'
 ```
 
-Omit `order.action` to run every declared action in declaration order. Naming an
-action in `order.action` that has no definition fails the build with a clear
-error.
+Omit `order.action` to run every declared action in name order: the action
+names sorted by byte, so `genDocs` runs before `genTypes` whatever order the
+config declares them in. Unification sorts the keys of every map, so the order
+of declaration does not survive into the build. An empty `order.action`, which
+is the default the package's base config sets, counts as omitted. When one
+action reads what another writes, set `order.action`. Naming an action in
+`order.action` that has no definition fails the build with a clear error.
 
 Control **when** an action runs with its `step` export:
 
@@ -304,9 +309,14 @@ voxgig-model --dryrun model/model.aontu
 new Model({ path: 'model/model.aontu', base: 'model', dryrun: true })
 ```
 
-The build runs fully — the model resolves and actions execute — but every write
-(sync or promise-based) is redirected to an in-memory filesystem. Nothing on
-disk changes. This is the safe way to test a model or a new action.
+The build runs fully: the model resolves and actions execute. Writes through
+`build.fs`, sync or promise-based, go to an in-memory filesystem, so the model
+file and everything an action writes through `build.fs` stay off disk.
+
+Only `build.fs` is redirected. An action that writes with its own `node:fs`,
+starts a child process, or calls a library that writes for it still changes
+the disk. Such an action checks `build.dryrun` and skips its writes when it is
+`true`.
 
 
 ## Build against an in-memory filesystem
@@ -402,3 +412,15 @@ new Model({
 The CLI enables `mod`, `add`, and `rem` by default in watch mode. A larger
 `idle` coalesces bursts of changes (e.g. an external tool writing many files)
 into a single rebuild.
+
+The watcher follows the model's own files, the files it imports, the
+`sys.model.watch` entries of the config, and each action's module file. An
+edited action module is loaded again on the next build, so a change to a
+generator takes effect without restarting the watcher. A module the action
+itself requires is not reloaded: restart the watcher after editing one.
+
+Every rebuild runs every action, whichever file changed. There is no way to
+tie an action to part of the model, so on a large model one edit regenerates
+everything. When that costs too much, make each action cheap when its input
+has not changed: compare the part of `model` it reads with what it read last
+time, and skip the work when they match.

@@ -7,6 +7,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.initModel = exports.Model = void 0;
 // Not a namespace import, whose copy reads the deprecated F_OK getters.
 const node_fs_1 = __importDefault(require("node:fs"));
+const node_path_1 = __importDefault(require("node:path"));
 const memfs_1 = require("memfs");
 const util_1 = require("@voxgig/util");
 const config_1 = require("./config");
@@ -20,11 +21,12 @@ class Model {
     constructor(mspec) {
         this.trigger_model = false;
         const self = this;
+        mspec = withBase(mspec);
         this.fs = copyFs(mspec.fs || node_fs_1.default);
         if (mspec.dryrun) {
             makeReadOnly(this.fs);
         }
-        const pino = (0, util_1.prettyPino)('model', mspec);
+        const pino = mspec.log || (0, util_1.prettyPino)('model', mspec);
         this.log = pino.child({ cmp: 'model' });
         this.log.info({ point: 'model-init' });
         if (this.log.isLevelEnabled('debug')) {
@@ -80,6 +82,7 @@ class Model {
             debug: mspec.debug,
             dryrun: mspec.dryrun,
             buildargs: mspec.buildargs,
+            idle: mspec.idle,
             use: self.config ? { config: self.config } : {},
             res: [
                 // Validates message declarations (pre phase), so an inconsistent
@@ -90,11 +93,11 @@ class Model {
                 },
                 {
                     path: '/',
-                    build: model_1.model_producer
+                    build: local_1.local_producer
                 },
                 {
                     path: '/',
-                    build: local_1.local_producer
+                    build: model_1.model_producer
                 }
             ],
             require: mspec.require,
@@ -114,9 +117,9 @@ class Model {
         const br = await this.config.run(false);
         return br.ok ? this.watch.run('model', false, '<start>') : br;
     }
-    // Start watching for file changes. Runs an initial build, then watches
-    // both the model files and (when enabled) the config files for ongoing
-    // changes.
+    // Runs an initial build, then watches the model files and (when enabled)
+    // the config files. Resolves with the initial model result once both
+    // watchers are listening, or with the config result if that build fails.
     async start() {
         this.trigger_model = false;
         if (!this.config) {
@@ -129,7 +132,7 @@ class Model {
         // Watch config files too. The initial config build is already done
         // above, so start without forcing another one; a later config change
         // rebuilds the config and re-triggers the model build.
-        this.config.start(false);
+        await this.config.start(false);
         return this.watch.start();
     }
     async stop() {
@@ -150,6 +153,7 @@ function makeConfig(mspec, log, fs, trigger_model_build) {
         path: cpath,
         base: cbase,
         debug: mspec.debug,
+        idle: mspec.idle,
         res: [
             // Generate full config model and save as a file.
             {
@@ -164,6 +168,12 @@ function makeConfig(mspec, log, fs, trigger_model_build) {
         fs: cfs,
     };
     return new config_1.Config(cspec, log, prep);
+}
+function withBase(mspec) {
+    if (null != mspec.base || null == mspec.path) {
+        return mspec;
+    }
+    return { ...mspec, base: node_path_1.default.dirname(mspec.path) };
 }
 const ACCESS_MODES = ['F_OK', 'R_OK', 'W_OK', 'X_OK'];
 // A spread skips the access modes where fs hides them behind deprecated

@@ -3,6 +3,7 @@
 
 // Not a namespace import, whose copy reads the deprecated F_OK getters.
 import NodeFs from 'node:fs'
+import Path from 'node:path'
 
 import { memfs as MemFs } from 'memfs'
 
@@ -44,13 +45,15 @@ class Model {
   constructor(mspec: ModelSpec) {
     const self = this
 
+    mspec = withBase(mspec)
+
     this.fs = copyFs(mspec.fs || NodeFs)
 
     if (mspec.dryrun) {
       makeReadOnly(this.fs)
     }
 
-    const pino = prettyPino('model', mspec as any)
+    const pino = mspec.log || prettyPino('model', mspec as any)
 
     this.log = pino.child({ cmp: 'model' })
 
@@ -119,6 +122,7 @@ class Model {
       debug: mspec.debug,
       dryrun: mspec.dryrun,
       buildargs: mspec.buildargs,
+      idle: mspec.idle,
       use: self.config ? { config: self.config } : {},
       res: [
         // Validates message declarations (pre phase), so an inconsistent
@@ -129,11 +133,11 @@ class Model {
         },
         {
           path: '/',
-          build: model_producer
+          build: local_producer
         },
         {
           path: '/',
-          build: local_producer
+          build: model_producer
         }
       ],
       require: mspec.require,
@@ -158,10 +162,10 @@ class Model {
   }
 
 
-  // Start watching for file changes. Runs an initial build, then watches
-  // both the model files and (when enabled) the config files for ongoing
-  // changes.
-  async start() {
+  // Runs an initial build, then watches the model files and (when enabled)
+  // the config files. Resolves with the initial model result once both
+  // watchers are listening, or with the config result if that build fails.
+  async start(): Promise<BuildResult | undefined> {
     this.trigger_model = false
     if (!this.config) {
       return this.watch.start()
@@ -173,7 +177,7 @@ class Model {
     // Watch config files too. The initial config build is already done
     // above, so start without forcing another one; a later config change
     // rebuilds the config and re-triggers the model build.
-    this.config.start(false)
+    await this.config.start(false)
     return this.watch.start()
   }
 
@@ -199,6 +203,7 @@ function makeConfig(mspec: ModelSpec, log: Log, fs: any, trigger_model_build: Pr
     path: cpath,
     base: cbase,
     debug: mspec.debug,
+    idle: mspec.idle,
     res: [
 
       // Generate full config model and save as a file.
@@ -216,6 +221,14 @@ function makeConfig(mspec: ModelSpec, log: Log, fs: any, trigger_model_build: Pr
   }
 
   return new Config(cspec, log, prep)
+}
+
+
+function withBase(mspec: ModelSpec): ModelSpec {
+  if (null != mspec.base || null == mspec.path) {
+    return mspec
+  }
+  return { ...mspec, base: Path.dirname(mspec.path) }
 }
 
 
