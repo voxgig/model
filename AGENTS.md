@@ -216,7 +216,8 @@ Other notes:
   the shared specs in `test/spec/*.tsv`, which `ts/test/parity.test.ts` and
   `go/parity_test.go` both run — add rows there rather than inline
   expectations, so both languages are covered by one fixture.
-- **The model file is written last, and holds the model as resolved.** The
+- **The model file is written last, and serialized before the `post`
+  actions.** The
   `Model` pipeline is `msg_producer`, `snapshot_producer`, `local_producer`,
   `model_producer` in both ports (`ts/src/model.ts`, `go/model.go`), so a
   failed action stops the build before the model file is written, and the
@@ -225,8 +226,13 @@ Other notes:
   an action is handed the model object and changes it (sdkgen adds derived
   names, facts and `key$` marks, and removes keys), so serializing after the
   actions wrote all of that into every project's `sdk.json`, which 12.1.0
-  did. A change to this pipeline is checked by regenerating a real SDK
-  project and comparing its model file byte for byte.
+  did. The snapshot is kept off `ctx.state`, which an action is handed: a
+  `WeakMap` keyed by the run's context in TypeScript, an unexported field of
+  `BuildContext` in Go. Two changes still reach the file, as they did before
+  12.1.0: a `pre` action's, and one an action made in an earlier run of a
+  build whose model was not resolved again (`resolveModel` reuses the object
+  while no source file changes). A change to this pipeline is checked by
+  regenerating a real SDK project and comparing its model file byte for byte.
 - **Message declarations are checked, not transformed.** `main.msg` accepts
   two shapes: the legacy chain (pattern pairs nested down to the definition)
   and the declared shape, a **LIST** of definitions each holding a `pat` list

@@ -188,6 +188,21 @@ describe('action', () => {
   })
 
 
+  // The state actions share is not where the build keeps the model's text.
+  test('build-state-cannot-replace-the-model-file', async () => {
+    const p = project('state-snapshot', declare(['claim']), {
+      claim: "  ctx.state.snapshot = 'not json'\n  return { ok: true }",
+    })
+
+    RUNS.length = 0
+    const br = await new Model({ path: p.path, debug: 'silent' }).run()
+
+    assert.ok(br.ok)
+    assert.deepStrictEqual(RUNS, ['claim'])
+    assert.strictEqual(Fs.readFileSync(p.json, 'utf8'), '{\n  "a": 1\n}')
+  })
+
+
   // A dry run redirects build.fs to memory and nothing else: node:fs, held
   // by the action itself, still writes to disk.
   test('dryrun-redirects-build-fs-only', async () => {

@@ -20,6 +20,9 @@ type BuildContext struct {
 	Step  Step
 	Watch bool
 	State map[string]any
+
+	// Not in State: an action is handed that map and could replace the bytes.
+	snapshot []byte
 }
 
 type ProducerResult struct {

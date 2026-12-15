@@ -50,11 +50,16 @@ function jstr(value: any): string | undefined {
 }
 
 
-// Serializes the model as resolved, before an action of the post phase can
-// change the object it is handed. The model producer writes this text.
+// Keyed by the run's context, not kept in ctx.state: an action is handed
+// that state and could replace the text.
+const SNAPSHOT = new WeakMap<BuildContext, string>()
+
+
+// Serializes the model before an action of the post phase can change the
+// object it is handed. The model producer writes this text.
 const snapshot_producer: Producer = async (build: Build, ctx: BuildContext) => {
   if ('post' === ctx.step) {
-    ctx.state.snapshot = jsonify(build.model, '')
+    SNAPSHOT.set(ctx, jsonify(build.model, ''))
   }
 
   return {
@@ -85,8 +90,8 @@ const model_producer: Producer = async (build: Build, ctx: BuildContext) => {
     return pr
   }
 
-  let json = 'string' === typeof ctx.state?.snapshot ?
-    ctx.state.snapshot : jsonify(build.model, '')
+  const held = SNAPSHOT.get(ctx)
+  let json = null == held ? jsonify(build.model, '') : held
 
   let filename = Path.basename(build.path)
   let filenameparts = filename.match(/^(.*)\.[^.]+$/)

@@ -500,10 +500,17 @@ the last build that succeeded. An action that wants the model reads
 `build.model`, not the model file, which on a run is still the previous
 build's.
 
-The model file holds the model as it was resolved. An action receives the
-model object itself and may change it, and the change is there for a later
-action to read, but the file is serialized before the `post` actions run, so
-nothing an action adds or removes reaches it.
+The model file holds the model as it stood when the `post` phase began: it is
+serialized before the `post` actions run and written after them. An action
+receives the model object itself and may change it. A change a `post` action
+makes is there for a later action to read, and does not reach the file that
+build writes.
+
+Two changes do reach the file. One is a change a `pre` action makes, unless
+the action asks for a reload, which resolves the model again. The other is a
+change an action made in an earlier run of the same build: a build keeps its
+resolved model until a source file changes, so a later run starts from the
+object as the actions left it.
 
 ### `msg_producer`
 
@@ -518,8 +525,9 @@ nothing an action adds or removes reaches it.
 ### `snapshot_producer`
 
 - **Runs:** `post` phase only, before `local_producer`.
-- **Effect:** serializes `build.model` to pretty JSON and keeps the text in
-  `ctx.state.snapshot` for `model_producer`. Object keys are emitted in
+- **Effect:** serializes `build.model` to pretty JSON and keeps the text for
+  `model_producer`. The text is not in `ctx.state`, which actions share, so no
+  action can replace it. Object keys are emitted in
   lexical UTF-8 byte order (arrays keep their order), two-space indent, no
   trailing newline — byte-for-byte identical across the TypeScript and Go
   implementations.

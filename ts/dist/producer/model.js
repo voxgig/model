@@ -44,11 +44,14 @@ function jstr(value) {
     return undefined === out ? undefined :
         out.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
-// Serializes the model as resolved, before an action of the post phase can
-// change the object it is handed. The model producer writes this text.
+// Keyed by the run's context, not kept in ctx.state: an action is handed
+// that state and could replace the text.
+const SNAPSHOT = new WeakMap();
+// Serializes the model before an action of the post phase can change the
+// object it is handed. The model producer writes this text.
 const snapshot_producer = async (build, ctx) => {
     if ('post' === ctx.step) {
-        ctx.state.snapshot = jsonify(build.model, '');
+        SNAPSHOT.set(ctx, jsonify(build.model, ''));
     }
     return {
         ok: true,
@@ -75,8 +78,8 @@ const model_producer = async (build, ctx) => {
     if ('post' !== ctx.step) {
         return pr;
     }
-    let json = 'string' === typeof ctx.state?.snapshot ?
-        ctx.state.snapshot : jsonify(build.model, '');
+    const held = SNAPSHOT.get(ctx);
+    let json = null == held ? jsonify(build.model, '') : held;
     let filename = path_1.default.basename(build.path);
     let filenameparts = filename.match(/^(.*)\.[^.]+$/);
     if (filenameparts) {

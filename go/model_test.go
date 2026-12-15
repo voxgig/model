@@ -385,3 +385,30 @@ func TestModelFileHoldsTheModelAsResolved(t *testing.T) {
 		t.Fatalf("the model file holds:\n%s", file)
 	}
 }
+
+// The state actions share is not where the build keeps the model's bytes.
+func TestBuildStateCannotReplaceTheModelFile(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "m.aontu", "a: 1\n")
+
+	ran := false
+	actions := map[string]ActionDef{
+		"claim": {Run: func(_ map[string]any, _ *Build, ctx *BuildContext) ActionResult {
+			ran = true
+			ctx.State["snapshot"] = []byte("not json")
+			return ActionResult{OK: true}
+		}},
+	}
+	br := New(ModelSpec{Path: filepath.Join(dir, "m.aontu"), Actions: actions}).Run()
+	if !br.OK || !ran {
+		t.Fatalf("run failed: ok=%v ran=%v %v", br.OK, ran, br.Errs)
+	}
+
+	file, err := os.ReadFile(filepath.Join(dir, "m.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "{\n  \"a\": 1\n}"; string(file) != want {
+		t.Fatalf("the model file holds:\n%s", file)
+	}
+}

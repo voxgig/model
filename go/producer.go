@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// SnapshotProducer serializes the model as resolved, before a post action
-// can change the map it is handed. ModelProducer writes these bytes.
+// SnapshotProducer serializes the model before a post action can change
+// the map it is handed. ModelProducer writes these bytes.
 func SnapshotProducer(b *Build, ctx *BuildContext) ProducerResult {
 	pr := ProducerResult{OK: true, Name: "snapshot", Step: ctx.Step, Active: true}
 	if ctx.Step != StepPost {
@@ -23,10 +23,7 @@ func SnapshotProducer(b *Build, ctx *BuildContext) ProducerResult {
 	if err != nil {
 		return fail("snapshot", ctx.Step, err)
 	}
-	if ctx.State == nil {
-		ctx.State = map[string]any{}
-	}
-	ctx.State["snapshot"] = data
+	ctx.snapshot = data
 	return pr
 }
 
@@ -36,8 +33,8 @@ func ModelProducer(b *Build, ctx *BuildContext) ProducerResult {
 		return pr
 	}
 
-	data, held := ctx.State["snapshot"].([]byte)
-	if !held {
+	data := ctx.snapshot
+	if data == nil {
 		var err error
 		data, err = marshalModel(b.Model)
 		if err != nil {
