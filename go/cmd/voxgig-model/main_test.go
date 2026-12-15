@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,5 +152,36 @@ func TestCLIInit(t *testing.T) {
 	var out2 bytes.Buffer
 	if code := run([]string{"-g", "silent", root}, &out2); code != 0 {
 		t.Fatalf("building the scaffold exit %d: %s", code, out2.String())
+	}
+}
+
+// The usage line and the flag list name every flag the parser accepts.
+func TestUsageNamesEveryFlag(t *testing.T) {
+	var out bytes.Buffer
+	fs, _ := newFlags(&out)
+	fs.Usage()
+	usage := out.String()
+	line := strings.SplitN(usage, "\n", 2)[0]
+	n := 0
+	fs.VisitAll(func(f *flag.Flag) {
+		n++
+		if !strings.Contains(line, "[-"+f.Name) {
+			t.Errorf("usage line omits -%s: %s", f.Name, line)
+		}
+		if !strings.Contains(usage, "  -"+f.Name) {
+			t.Errorf("usage omits the description of -%s", f.Name)
+		}
+	})
+	if n == 0 {
+		t.Fatal("no flags visited")
+	}
+	if !strings.Contains(usage, docsURL) {
+		t.Errorf("usage omits %s", docsURL)
+	}
+
+	var help bytes.Buffer
+	run([]string{"-h"}, &help)
+	if help.String() != usage {
+		t.Errorf("-h prints something other than the usage:\n%s", help.String())
 	}
 }

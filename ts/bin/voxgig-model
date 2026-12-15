@@ -284,6 +284,12 @@ Usage:
 
   <args> are the command arguments:
 
+    --model <file>  The root model file, in place of <root-file>.
+    -m
+
+    --watch         Watch the model and config files, and rebuild on change.
+    -w              Runs until interrupted.
+
     --dryrun        Perform a dry run: build.fs writes to memory, so the model
                     file is not written. An action that writes another way
                     still writes to disk.
@@ -316,7 +322,7 @@ Examples:
 > voxgig-model model/model.aontu
 # Builds a model defined in the file model/model.aontu
 
-See also: https://voxgig.com/model
+See also: https://github.com/voxgig/model/blob/main/docs/reference.md#command-line-interface
 `
   KONSOLE.log(s)
 }

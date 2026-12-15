@@ -1,6 +1,7 @@
 /* Copyright © 2021-2025 Voxgig Ltd, MIT License. */
 
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { test, describe } from 'node:test'
 import assert from 'node:assert'
@@ -132,6 +133,28 @@ describe('cli', () => {
       { encoding: 'utf8' })
 
     assert.notStrictEqual(res.status, 0, 'invalid model should exit non-zero')
+  })
+
+
+
+  // Every option the parser accepts, long and short, is named by --help.
+  test('help-names-every-option', () => {
+    const src = readFileSync(BIN, 'utf8')
+    const block = src.slice(src.indexOf('parseArgs({'), src.indexOf('\n  })', src.indexOf('parseArgs({')))
+    const longs = [...block.matchAll(/^ {6}'?([a-z][a-z-]*)'?: \{/mg)].map(m => m[1])
+    const shorts = [...block.matchAll(/short: '(.)'/g)].map(m => m[1])
+    assert.ok(longs.includes('watch') && shorts.includes('w'), 'options not found in ' + BIN)
+
+    const res = spawnSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' })
+    assert.strictEqual(res.status, 0, res.stderr)
+    for (const name of longs) {
+      assert.match(res.stdout, new RegExp('^ +--' + name + '\\b', 'm'), '--help omits --' + name)
+    }
+    for (const name of shorts) {
+      assert.match(res.stdout, new RegExp('^ +-' + name + '\\b', 'm'), '--help omits -' + name)
+    }
+    assert.match(res.stdout,
+      /See also: https:\/\/github\.com\/voxgig\/model\/blob\/main\/docs\/reference\.md#command-line-interface/)
   })
 
 })
