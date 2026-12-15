@@ -80,8 +80,9 @@ CLI (bin/voxgig-model)
             └─ Build (BuildImpl)   resolve + run the producer pipeline
                  ├─ aontu          unify source into a model
                  └─ producers
-                      ├─ model_producer   write model.json
-                      └─ local_producer   load & run your actions
+                      ├─ msg_producer     check message declarations
+                      ├─ local_producer   load & run your actions
+                      └─ model_producer   write model.json
 ```
 
 | Component | File | Responsibility |
@@ -150,8 +151,10 @@ resolves **two** models:
 1. The **config build** unifies the config file into a config model and writes
    `model-config.json`. Its declarations (`sys.model.action`, `sys.model.order`)
    tell the main build what to do.
-2. The **model build** unifies your root model, writes `model.json`, and runs
-   the actions the config declared.
+2. The **model build** unifies your root model, runs the actions the config
+   declared, and then writes `model.json`. A failed action stops the build
+   before the write, so the previous `model.json` stays beside the outputs
+   the previous build generated.
 
 Treating config as just another model is deliberate: the config benefits from
 the same unification, defaults, and imports as everything else. A shared base

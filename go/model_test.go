@@ -298,3 +298,51 @@ func TestModelIdleDelaysRebuild(t *testing.T) {
 		t.Fatalf("no rebuild after the idle period: val = %#v", read())
 	}
 }
+
+// The model file is written after the actions, so a failed action leaves the
+// previous model file in place, with or without a pre reload.
+func TestFailedBuildKeepsThePreviousModelFile(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "m.aontu", "a: 1\n")
+	out := filepath.Join(dir, "m.json")
+
+	actions := map[string]ActionDef{
+		"pre": {Step: StepPre, Run: func(map[string]any, *Build, *BuildContext) ActionResult {
+			return ActionResult{OK: true, Reload: true}
+		}},
+		"gen": {Run: func(model map[string]any, _ *Build, _ *BuildContext) ActionResult {
+			if model["a"] == int64(2) {
+				return ActionResult{Why: "a is 2"}
+			}
+			return ActionResult{OK: true}
+		}},
+	}
+	run := func() *BuildResult {
+		return New(ModelSpec{Path: filepath.Join(dir, "m.aontu"), Actions: actions}).Run()
+	}
+
+	if br := run(); !br.OK {
+		t.Fatalf("first run failed: %v", br.Errs)
+	}
+	before, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, dir, "m.aontu", "a: 2\n")
+	if br := run(); br.OK || !containsErr(br.Errs, "a is 2") {
+		t.Fatalf("second run: ok=%v errs=%v", br.OK, br.Errs)
+	}
+	after, _ := os.ReadFile(out)
+	if string(after) != string(before) {
+		t.Fatalf("a failed build changed the model file:\n%s", after)
+	}
+
+	writeFile(t, dir, "m.aontu", "a: 3\n")
+	if br := run(); !br.OK {
+		t.Fatalf("third run failed: %v", br.Errs)
+	}
+	if now, _ := os.ReadFile(out); !strings.Contains(string(now), `"a": 3`) {
+		t.Fatalf("model file not updated: %s", now)
+	}
+}

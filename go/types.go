@@ -62,8 +62,7 @@ func (r *BuildResult) Build() *Build {
 // the model should be re-resolved.
 type Action func(model map[string]any, b *Build, ctx *BuildContext) ActionResult
 
-// ActionResult reports an action's outcome. When OK is false, Why and Err
-// say why, and the build records an *ActionError carrying them.
+// ActionResult reports an action's outcome; Why and Err explain an OK false.
 type ActionResult struct {
 	OK     bool
 	Reload bool
@@ -89,7 +88,6 @@ func (e *ActionError) Error() string {
 	return msg
 }
 
-// Unwrap returns the error the action returned, if any.
 func (e *ActionError) Unwrap() error { return e.Err }
 
 // ActionDef registers an Action to run in a given step. Unlike the

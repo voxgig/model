@@ -487,13 +487,20 @@ built on top of the `local_producer`.
 The default `Model` pipeline is, in order:
 
 1. `msg_producer` — checks the message declarations.
-2. `model_producer` — serializes and writes the unified model.
-3. `local_producer` — loads and runs project actions.
+2. `local_producer` — loads and runs project actions.
+3. `model_producer` — serializes and writes the unified model.
+
+The model file is written last, after every `post` action has succeeded. A
+build that fails, whether in the model, in the message check or in an action,
+leaves the previous model file in place, so it always matches the outputs of
+the last build that succeeded. An action that wants the model reads
+`build.model`, not the model file, which on a run is still the previous
+build's.
 
 ### `msg_producer`
 
 - **Runs:** both phases, and first in the pipeline — so a bad declaration fails
-  the build before `model_producer` writes anything. The `post` check is not
+  the build before any action runs or `model_producer` writes anything. The `post` check is not
   redundant: a `pre` action that requests a `reload` replaces the model *after*
   the pre phase, and only the second check runs against the regenerated model.
 - **Effect:** validates the message declarations in `main.msg`. See
@@ -502,7 +509,7 @@ The default `Model` pipeline is, in order:
 
 ### `model_producer`
 
-- **Runs:** `post` phase only.
+- **Runs:** `post` phase only, after `local_producer`.
 - **Effect:** writes `build.model` as pretty JSON to
   `<opts.base>/<root-file-name>.json` (the root file's basename with its
   extension replaced by `.json`). Object keys are emitted in lexical UTF-8
@@ -549,8 +556,8 @@ A `Model` orchestrates up to **two** builds:
 - The **config build** resolves `.model-config/model-config.aontu` (writing
   `model-config.json`) and, via an internal trigger producer, drives the main
   model build.
-- The **model build** resolves your root model (writing `model.json`) and runs
-  your actions.
+- The **model build** resolves your root model, runs your actions, and then
+  writes `model.json`.
 
 In watch mode both the model's source files and the config's source files are
 watched; a change to either rebuilds the model.

@@ -11,8 +11,8 @@ const node_assert_1 = __importDefault(require("node:assert"));
 const model_1 = require("../dist/model");
 const GEN = node_path_1.default.join(__dirname, '..', 'test', '_gen');
 const RUNS = (globalThis.__actionRuns = []);
-// A project with model/model.aontu, its config, and one module per action
-// under build/. Each action records its name in RUNS.
+// A project with a model, its config, and one module per action under
+// build/. Each action records its name in RUNS.
 function project(name, config, actions, model = 'a: 1\n') {
     const dir = node_path_1.default.join(GEN, 'action-' + name);
     node_fs_1.default.rmSync(dir, { recursive: true, force: true });
@@ -104,6 +104,28 @@ function declare(names) {
         node_assert_1.default.strictEqual(err.message, err.msg);
         node_assert_1.default.match(err.message, /scalar_value/);
         node_assert_1.default.ok(!Object.keys(err).includes('message'));
+    });
+    // The model file is written after the actions, so a failed action leaves
+    // the previous model file in place, with or without a pre reload.
+    (0, node_test_1.test)('failed-build-keeps-the-previous-model-file', async () => {
+        const p = project('keep-model', declare(['pre', 'gen']), {
+            pre: 'return { ok: true, reload: true }',
+            gen: 'return { ok: 2 !== model.a, why: model.a === 2 ? "a is 2" : undefined }',
+        });
+        node_fs_1.default.appendFileSync(node_path_1.default.join(p.dir, 'build', 'pre.js'), "module.exports.step = 'pre'\n");
+        let br = await new model_1.Model({ path: p.path, debug: 'silent' }).run();
+        node_assert_1.default.ok(br.ok);
+        const before = node_fs_1.default.readFileSync(p.json, 'utf8');
+        node_assert_1.default.strictEqual(JSON.parse(before).a, 1);
+        node_fs_1.default.writeFileSync(p.path, 'a: 2\n');
+        br = await new model_1.Model({ path: p.path, debug: 'silent' }).run();
+        node_assert_1.default.strictEqual(br.ok, false);
+        node_assert_1.default.match(br.errs[0].message, /"gen" returned ok: false: a is 2/);
+        node_assert_1.default.strictEqual(node_fs_1.default.readFileSync(p.json, 'utf8'), before);
+        node_fs_1.default.writeFileSync(p.path, 'a: 3\n');
+        br = await new model_1.Model({ path: p.path, debug: 'silent' }).run();
+        node_assert_1.default.ok(br.ok);
+        node_assert_1.default.strictEqual(JSON.parse(node_fs_1.default.readFileSync(p.json, 'utf8')).a, 3);
     });
 });
 //# sourceMappingURL=action.test.js.map

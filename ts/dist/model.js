@@ -93,11 +93,11 @@ class Model {
                 },
                 {
                     path: '/',
-                    build: model_1.model_producer
+                    build: local_1.local_producer
                 },
                 {
                     path: '/',
-                    build: local_1.local_producer
+                    build: model_1.model_producer
                 }
             ],
             require: mspec.require,

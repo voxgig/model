@@ -13,8 +13,8 @@ const GEN = Path.join(__dirname, '..', 'test', '_gen')
 const RUNS: string[] = ((globalThis as any).__actionRuns = [])
 
 
-// A project with model/model.aontu, its config, and one module per action
-// under build/. Each action records its name in RUNS.
+// A project with a model, its config, and one module per action under
+// build/. Each action records its name in RUNS.
 function project(name: string, config: string, actions: Record<string, string>,
   model = 'a: 1\n') {
   const dir = Path.join(GEN, 'action-' + name)
@@ -138,6 +138,33 @@ describe('action', () => {
     assert.strictEqual(err.message, err.msg)
     assert.match(err.message, /scalar_value/)
     assert.ok(!Object.keys(err).includes('message'))
+  })
+
+
+  // The model file is written after the actions, so a failed action leaves
+  // the previous model file in place, with or without a pre reload.
+  test('failed-build-keeps-the-previous-model-file', async () => {
+    const p = project('keep-model', declare(['pre', 'gen']), {
+      pre: 'return { ok: true, reload: true }',
+      gen: 'return { ok: 2 !== model.a, why: model.a === 2 ? "a is 2" : undefined }',
+    })
+    Fs.appendFileSync(Path.join(p.dir, 'build', 'pre.js'), "module.exports.step = 'pre'\n")
+
+    let br = await new Model({ path: p.path, debug: 'silent' }).run()
+    assert.ok(br.ok)
+    const before = Fs.readFileSync(p.json, 'utf8')
+    assert.strictEqual(JSON.parse(before).a, 1)
+
+    Fs.writeFileSync(p.path, 'a: 2\n')
+    br = await new Model({ path: p.path, debug: 'silent' }).run()
+    assert.strictEqual(br.ok, false)
+    assert.match(br.errs[0].message, /"gen" returned ok: false: a is 2/)
+    assert.strictEqual(Fs.readFileSync(p.json, 'utf8'), before)
+
+    Fs.writeFileSync(p.path, 'a: 3\n')
+    br = await new Model({ path: p.path, debug: 'silent' }).run()
+    assert.ok(br.ok)
+    assert.strictEqual(JSON.parse(Fs.readFileSync(p.json, 'utf8')).a, 3)
   })
 
 })
