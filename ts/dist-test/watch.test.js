@@ -203,6 +203,25 @@ async function read(file) {
             await model.stop();
         }
     });
+    // A model that fails its first build is still watched, so fixing it
+    // rebuilds.
+    (0, node_test_1.test)('failed-first-build-is-watched', async () => {
+        const base = GEN + '/wat10/model';
+        await (0, promises_1.rm)(GEN + '/wat10', { recursive: true, force: true });
+        await (0, promises_1.mkdir)(base, { recursive: true });
+        await (0, promises_1.writeFile)(base + '/model.aontu', 'val: 1\nval: 2\n');
+        const out = base + '/model.json';
+        const model = new model_1.Model({ path: base + '/model.aontu', base, config: false, debug: 'silent' });
+        try {
+            const br = await model.start();
+            node_assert_1.default.strictEqual(br?.ok, false);
+            await (0, promises_1.writeFile)(base + '/model.aontu', 'val: 4\n');
+            node_assert_1.default.ok(await waitFor(async () => (await readVal(out)) === 4), 'fixing the model should rebuild');
+        }
+        finally {
+            await model.stop();
+        }
+    });
     // A file the model starts to import during a watch is watched from then on.
     (0, node_test_1.test)('new-import-is-watched', async () => {
         const base = GEN + '/wat09/model';

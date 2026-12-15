@@ -57,6 +57,11 @@ class Watch {
         this.stopped = false;
         this.startTime = Date.now();
         const br = initial ? await this.run(this.name, true, '<start>') : undefined;
+        // A failed first build records no dependencies, so fixing the root file
+        // must still rebuild.
+        if (initial && 'string' === typeof this.wspec.path && (0, node_fs_1.existsSync)(this.wspec.path)) {
+            await this.add(this.wspec.path);
+        }
         if (this.stopped) {
             return br;
         }
