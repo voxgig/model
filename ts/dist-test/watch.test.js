@@ -181,6 +181,81 @@ async function read(file) {
             await model.stop();
         }
     });
+    // start() resolves with the initial build's result once the watchers are
+    // listening, so a change written straight away is seen.
+    (0, node_test_1.test)('start-resolves-when-listening', async () => {
+        const base = GEN + '/wat07/model';
+        await (0, promises_1.rm)(GEN + '/wat07', { recursive: true, force: true });
+        await (0, promises_1.mkdir)(base + '/.model-config', { recursive: true });
+        await (0, promises_1.writeFile)(base + '/model.aontu', 'val: @"./zed.aontu"\n');
+        await (0, promises_1.writeFile)(base + '/zed.aontu', '1');
+        await (0, promises_1.writeFile)(base + '/.model-config/model-config.aontu', 'sys: model: action: {}\n');
+        const out = base + '/model.json';
+        const model = new model_1.Model({ path: base + '/model.aontu', base, debug: 'silent' });
+        try {
+            const br = await model.start();
+            node_assert_1.default.ok(br?.ok);
+            node_assert_1.default.strictEqual(await readVal(out), 1);
+            await (0, promises_1.writeFile)(base + '/zed.aontu', '2');
+            node_assert_1.default.ok(await waitFor(async () => (await readVal(out)) === 2), 'a change written as start() resolves should rebuild');
+        }
+        finally {
+            await model.stop();
+        }
+    });
+    // A file the model starts to import during a watch is watched from then on.
+    (0, node_test_1.test)('new-import-is-watched', async () => {
+        const base = GEN + '/wat09/model';
+        await (0, promises_1.rm)(GEN + '/wat09', { recursive: true, force: true });
+        await (0, promises_1.mkdir)(base, { recursive: true });
+        await (0, promises_1.writeFile)(base + '/model.aontu', 'val: 1\n');
+        await (0, promises_1.writeFile)(base + '/zed.aontu', '2');
+        const out = base + '/model.json';
+        const model = new model_1.Model({ path: base + '/model.aontu', base, config: false, debug: 'silent' });
+        try {
+            await model.start();
+            await (0, promises_1.writeFile)(base + '/model.aontu', 'val: @"./zed.aontu"\n');
+            node_assert_1.default.ok(await waitFor(async () => (await readVal(out)) === 2));
+            await new Promise(r => setTimeout(r, 250));
+            await (0, promises_1.writeFile)(base + '/zed.aontu', '3');
+            node_assert_1.default.ok(await waitFor(async () => (await readVal(out)) === 3), 'a change to the newly imported file should rebuild');
+        }
+        finally {
+            await model.stop();
+        }
+    });
+    // In watch mode the action files are watched too, and an edited action is
+    // loaded again rather than taken from the require cache.
+    (0, node_test_1.test)('edited-action-is-reloaded', async () => {
+        const dir = GEN + '/wat08';
+        const base = dir + '/model';
+        await (0, promises_1.rm)(dir, { recursive: true, force: true });
+        await (0, promises_1.mkdir)(base + '/.model-config', { recursive: true });
+        await (0, promises_1.mkdir)(dir + '/build', { recursive: true });
+        await (0, promises_1.writeFile)(base + '/model.aontu', 'val: 1\n');
+        await (0, promises_1.writeFile)(base + '/.model-config/model-config.aontu', "sys: model: action: { gen: load: 'build/gen' }\n");
+        const gen = (text) => "const Path = require('node:path')\n" +
+            'module.exports = async function gen(model, build) {\n' +
+            "  build.fs.writeFileSync(Path.resolve(build.path, '..', '..', 'gen.txt'), " +
+            JSON.stringify(text) + ')\n' +
+            '  return { ok: true }\n' +
+            '}\n';
+        await (0, promises_1.writeFile)(dir + '/build/gen.js', gen('v1'));
+        const model = new model_1.Model({ path: base + '/model.aontu', base, debug: 'silent' });
+        try {
+            await model.start();
+            node_assert_1.default.strictEqual(await read(dir + '/gen.txt'), 'v1');
+            await (0, promises_1.writeFile)(dir + '/build/gen.js', gen('v2'));
+            node_assert_1.default.ok(await waitFor(async () => 'v2' === await read(dir + '/gen.txt')), 'editing the action should rebuild with the edited action');
+        }
+        finally {
+            await model.stop();
+        }
+        await (0, promises_1.writeFile)(dir + '/build/gen.js', gen('v3'));
+        const br = await new model_1.Model({ path: base + '/model.aontu', base, debug: 'silent' }).run();
+        node_assert_1.default.ok(br.ok);
+        node_assert_1.default.strictEqual(await read(dir + '/gen.txt'), 'v3');
+    });
     // With config disabled, start() watches the model directly (no config
     // watcher): the initial build runs and produces output, and stop() releases
     // the watcher cleanly.
@@ -255,6 +330,25 @@ async function read(file) {
         finally {
             await w.stop();
         }
+    });
+    // A stop during the initial build ends start() without a watcher, and a
+    // stop while chokidar is still scanning still lets start() settle.
+    (0, node_test_1.test)('stop-during-start-settles', async () => {
+        const dir = GEN + '/wat-stopstart';
+        await (0, promises_1.rm)(dir, { recursive: true, force: true });
+        await (0, promises_1.mkdir)(dir, { recursive: true });
+        await (0, promises_1.writeFile)(dir + '/a.aontu', 'a: 1\n');
+        const spec = { name: 'ss', path: dir + '/a.aontu', base: dir, fs: node_fs_1.default, res: [] };
+        const w1 = new watch_1.Watch(spec, silentLog());
+        const started = w1.start();
+        await w1.stop();
+        node_assert_1.default.ok((await started).ok);
+        node_assert_1.default.strictEqual(w1.fsw, undefined);
+        const w2 = new watch_1.Watch(spec, silentLog());
+        await w2.add(dir + '/a.aontu');
+        const listening = w2.start(false);
+        await w2.stop();
+        node_assert_1.default.strictEqual(await listening, undefined);
     });
     // descDeps renders nothing for missing/empty deps and a readable tree for
     // populated deps.

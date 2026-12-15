@@ -162,10 +162,10 @@ class Model {
   }
 
 
-  // Start watching for file changes. Runs an initial build, then watches
-  // both the model files and (when enabled) the config files for ongoing
-  // changes.
-  async start() {
+  // Runs an initial build, then watches the model files and (when enabled)
+  // the config files. Resolves with the initial model result once both
+  // watchers are listening, or with the config result if that build fails.
+  async start(): Promise<BuildResult | undefined> {
     this.trigger_model = false
     if (!this.config) {
       return this.watch.start()
@@ -177,7 +177,7 @@ class Model {
     // Watch config files too. The initial config build is already done
     // above, so start without forcing another one; a later config change
     // rebuilds the config and re-triggers the model build.
-    this.config.start(false)
+    await this.config.start(false)
     return this.watch.start()
   }
 

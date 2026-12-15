@@ -14,7 +14,7 @@ declare class Config {
     prep: ConfigPrep;
     constructor(spec: BuildSpec, log: Log, prep?: ConfigPrep);
     run(watch: boolean): Promise<BuildResult>;
-    start(initial?: boolean): Promise<void>;
+    start(initial?: boolean): Promise<BuildResult | undefined>;
     stop(): Promise<void>;
 }
 declare function prepareConfig(fs: any, cbase: string, log: Log, dryrun?: boolean): ConfigPrep;

@@ -314,7 +314,7 @@ const { local_producer } = require('@voxgig/model/dist/producer/local')
 class Model {
   constructor(mspec: ModelSpec)
   run(): Promise<BuildResult>            // build once
-  start(): Promise<void | BuildResult>   // build once, then watch and rebuild
+  start(): Promise<BuildResult | undefined>  // build once, then watch and rebuild
   stop(): Promise<void>                  // stop all watchers
   fs: any                                // the (possibly dryrun) fs in use
   log: Log                               // the pino logger
@@ -325,10 +325,12 @@ class Model {
   model `BuildResult`. If the config build fails, its result is returned
   instead.
 - `start()` performs the initial build, then watches both the model files and
-  the config files, rebuilding on change. It resolves once watching has begun
-  (the initial build is enqueued asynchronously). On a failed initial config
-  build it resolves with that result. **Always call `stop()`** to release
-  watchers, or the process stays alive.
+  the config files, rebuilding on change. It resolves with the initial model
+  `BuildResult` once the file watchers are listening, so a change written
+  after it resolves is rebuilt; a failed initial model build still leaves the
+  watchers running, so fixing the source rebuilds. On a failed initial config
+  build it resolves with that result and does not watch. **Always call
+  `stop()`** to release watchers, or the process stays alive.
 - `stop()` clears the watch interval and closes the file watchers for both the
   model and config. A later `start()` watches again, with new watchers.
 
@@ -522,9 +524,12 @@ build's.
 
 ### `local_producer`
 
-- **Runs:** both phases. On first call it loads the action modules declared in
-  the config (resolving each `load` against the project root) and caches them in
-  `ctx.state.local`.
+- **Runs:** both phases. On its first call in a build it loads the action
+  modules declared in the config (resolving each `load` against the project
+  root) and keeps them in `ctx.state.local` for that build, with their resolved
+  paths in `ctx.state.local.files`. A module whose file has changed since it
+  was last loaded is loaded again, so an edited action takes effect on the
+  next build; in watch mode those files are watched too.
 - **Effect:** runs the actions whose `step` matches the current phase (`pre`
   actions in `pre`, `post` actions in `post`, `all` actions in both), in the
   configured order. Propagates each action's `ok` and `reload`.

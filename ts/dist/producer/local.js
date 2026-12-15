@@ -4,11 +4,25 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.local_producer = void 0;
+const node_fs_1 = __importDefault(require("node:fs"));
 const path_1 = __importDefault(require("path"));
 const ORDERING_SPLIT_RE = /\s*,+\s*/;
 // Go sorts strings by byte; Object.keys puts integer-like keys first.
 function byteOrder(a, b) {
     return Buffer.compare(Buffer.from(a), Buffer.from(b));
+}
+// Modification time of each action file when it was last required.
+const LOADED = new Map();
+// Without this, the require cache serves an edited action unchanged for the
+// life of the process.
+function loadAction(actionpath) {
+    const file = require.resolve(actionpath);
+    const stamp = node_fs_1.default.statSync(file).mtimeMs;
+    if (LOADED.has(file) && LOADED.get(file) !== stamp) {
+        delete require.cache[file];
+    }
+    LOADED.set(file, stamp);
+    return { file, action: require(file) };
 }
 // Runs any producers local to the repo.
 const local_producer = async (build, ctx) => {
@@ -16,6 +30,7 @@ const local_producer = async (build, ctx) => {
     let actionDefs = ctx.state.local.actionDefs;
     if (null == actionDefs) {
         actionDefs = ctx.state.local.actionDefs = [];
+        const files = ctx.state.local.files = [];
         let root = path_1.default.resolve(build.path, '..', '..');
         let configBuildResult = build.use.config?.watch?.last;
         let configBuild = configBuildResult?.build();
@@ -42,7 +57,8 @@ const local_producer = async (build, ctx) => {
                 throw new Error('Model action "' + name + '" is missing a "load" path');
             }
             let actionpath = path_1.default.join(root, actiondef.load);
-            let action = require(actionpath);
+            let { file, action } = loadAction(actionpath);
+            files.push(file);
             if (action instanceof Promise) {
                 action = await action;
             }

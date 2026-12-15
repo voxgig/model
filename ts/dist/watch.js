@@ -36,7 +36,8 @@ class Watch {
     }
     ensureFSW() {
         if (!this.fsw) {
-            this.fsw = new chokidar_1.FSWatcher();
+            // Starting to watch a file is not a change to it.
+            this.fsw = new chokidar_1.FSWatcher({ ignoreInitial: true });
             const handleChange = this.handleChange.bind(this);
             if (this.mode.mod) {
                 this.fsw.on('change', handleChange);
@@ -50,22 +51,23 @@ class Watch {
         }
         return this.fsw;
     }
-    // Begin watching. The initial build, and every subsequent rebuild, is
-    // enqueued asynchronously once the watcher settles, so nothing is returned.
-    // Pass initial=false to start watching without forcing that first build
-    // (e.g. when the caller has already produced one).
-    start(initial = true) {
+    // Runs the initial build unless initial is false, then resolves once the
+    // file watcher is listening, so a change made after that is seen.
+    async start(initial = true) {
         this.stopped = false;
-        // A closed chokidar watcher cannot be reopened, so a restart gets a new
-        // watcher and hands it the paths already known.
-        const fresh = !this.fsw;
-        const fsw = this.ensureFSW();
-        if (fresh && 0 < this.canons.length) {
-            fsw.add(this.canons.map(canon => canon.path));
-        }
         this.startTime = Date.now();
-        if (initial) {
-            this.handleChange('<start>');
+        const br = initial ? await this.run(this.name, true, '<start>') : undefined;
+        if (this.stopped) {
+            return br;
+        }
+        // The known paths are added in one call, so chokidar's single ready
+        // event covers all of them. A closed watcher cannot be reopened, so a
+        // restart gets a new one.
+        const fresh = !this.fsw && 0 < this.canons.length;
+        const fsw = this.ensureFSW();
+        const ready = fresh ? this.listening(fsw) : undefined;
+        if (fresh) {
+            fsw.add(this.canons.map(canon => canon.path));
         }
         // Check if there have been no recent changes, if so, run build.
         this.intervalId = setInterval(() => {
@@ -92,6 +94,15 @@ class Watch {
                 }
             }
         }, (this.idle * 1.1 / 2) | 0);
+        await ready;
+        return br;
+    }
+    // Settles on chokidar's ready event, or when the watch stops first.
+    listening(fsw) {
+        return new Promise(resolve => {
+            this.unready = resolve;
+            fsw.once('ready', () => resolve());
+        });
     }
     // If path is inside a watched folder, return folder as canonical reference.
     canon(path) {
@@ -140,14 +151,14 @@ class Watch {
         };
         this.canons.push(canon);
         this.canonPaths.add(path);
-        if (!this.stopped) {
-            this.ensureFSW().add(path);
+        if (this.fsw && !this.stopped) {
+            this.fsw.add(path);
         }
     }
     async update(br) {
         let build = br.build ? br.build() : undefined;
         if (build?.deps) {
-            let files = [build.path];
+            let files = [build.path, ...(build.ctx.state.local?.files || [])];
             for (const target of Object.keys(build.deps)) {
                 files.push(...Object.keys(build.deps[target]));
             }
@@ -223,6 +234,7 @@ class Watch {
     }
     async stop() {
         this.stopped = true;
+        this.unready?.();
         if (this.intervalId) {
             clearInterval(this.intervalId);
             this.intervalId = undefined;

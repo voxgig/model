@@ -474,8 +474,8 @@ function errtext(errs) {
             debug: 'silent', dryrun: true,
         });
         try {
-            const failed = await model.start();
-            node_assert_1.default.strictEqual(failed, undefined, 'dry run did not start: ' + errtext(failed?.errs));
+            const br = await model.start();
+            node_assert_1.default.ok(br?.ok, 'dry run did not start: ' + errtext(br?.errs));
             node_assert_1.default.strictEqual(await (0, promises_1.readFile)(cdir + '/model-config.aon', 'utf8'), LEGACY_CONFIG);
             node_assert_1.default.strictEqual(node_fs_1.default.existsSync(cdir + '/model-config.aontu'), false);
         }
@@ -506,8 +506,8 @@ function errtext(errs) {
             debug: 'silent', dryrun: true,
         });
         try {
-            const failed = await model.start();
-            node_assert_1.default.strictEqual(failed, undefined, errtext(failed?.errs));
+            const br = await model.start();
+            node_assert_1.default.ok(br?.ok, errtext(br?.errs));
             node_assert_1.default.strictEqual(configFlag(model), 1);
             await sleep(500);
             await editLater(cdir + '/model-config.aon', FLAG_CONFIG(2));

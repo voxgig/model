@@ -1,4 +1,5 @@
 
+import NodeFs from 'node:fs'
 import Path from 'path'
 
 import type { Build, Producer, BuildContext, ProducerResult } from '../types'
@@ -11,6 +12,23 @@ function byteOrder(a: string, b: string) {
 }
 
 
+// Modification time of each action file when it was last required.
+const LOADED = new Map<string, number>()
+
+
+// Without this, the require cache serves an edited action unchanged for the
+// life of the process.
+function loadAction(actionpath: string) {
+  const file = require.resolve(actionpath)
+  const stamp = NodeFs.statSync(file).mtimeMs
+  if (LOADED.has(file) && LOADED.get(file) !== stamp) {
+    delete require.cache[file]
+  }
+  LOADED.set(file, stamp)
+  return { file, action: require(file) }
+}
+
+
 // Runs any producers local to the repo.
 const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
 
@@ -19,6 +37,7 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
 
   if (null == actionDefs) {
     actionDefs = ctx.state.local.actionDefs = []
+    const files: string[] = ctx.state.local.files = []
 
     let root = Path.resolve(build.path, '..', '..')
 
@@ -56,7 +75,8 @@ const local_producer: Producer = async (build: Build, ctx: BuildContext) => {
 
       let actionpath = Path.join(root, actiondef.load)
 
-      let action = require(actionpath)
+      let { file, action } = loadAction(actionpath)
+      files.push(file)
 
       if (action instanceof Promise) {
         action = await action

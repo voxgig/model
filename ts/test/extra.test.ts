@@ -592,9 +592,8 @@ describe('extra', () => {
       debug: 'silent', dryrun: true,
     } as any)
     try {
-      const failed: any = await model.start()
-      assert.strictEqual(failed, undefined,
-        'dry run did not start: ' + errtext(failed?.errs))
+      const br: any = await model.start()
+      assert.ok(br?.ok, 'dry run did not start: ' + errtext(br?.errs))
       assert.strictEqual(await readFile(cdir + '/model-config.aon', 'utf8'),
         LEGACY_CONFIG)
       assert.strictEqual(Fs.existsSync(cdir + '/model-config.aontu'), false)
@@ -634,8 +633,8 @@ describe('extra', () => {
     } as any)
 
     try {
-      const failed: any = await model.start()
-      assert.strictEqual(failed, undefined, errtext(failed?.errs))
+      const br: any = await model.start()
+      assert.ok(br?.ok, errtext(br?.errs))
       assert.strictEqual(configFlag(model), 1)
 
       await sleep(500)

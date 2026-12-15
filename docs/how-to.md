@@ -74,9 +74,10 @@ await model.start()
 await model.stop()
 ```
 
-> `start()` returns once watching has begun; the first build is enqueued
-> asynchronously. Always `stop()` when done — otherwise the file watchers keep
-> the process alive.
+> `start()` runs the first build, then resolves with its `BuildResult` once the
+> file watchers are listening, so a change written after it resolves is
+> rebuilt. Always `stop()` when done — otherwise the file watchers keep the
+> process alive.
 
 
 ## Pass build arguments to actions
@@ -406,3 +407,15 @@ new Model({
 The CLI enables `mod`, `add`, and `rem` by default in watch mode. A larger
 `idle` coalesces bursts of changes (e.g. an external tool writing many files)
 into a single rebuild.
+
+The watcher follows the model's own files, the files it imports, the
+`sys.model.watch` entries of the config, and each action's module file. An
+edited action module is loaded again on the next build, so a change to a
+generator takes effect without restarting the watcher. A module the action
+itself requires is not reloaded: restart the watcher after editing one.
+
+Every rebuild runs every action, whichever file changed. There is no way to
+tie an action to part of the model, so on a large model one edit regenerates
+everything. When that costs too much, make each action cheap when its input
+has not changed: compare the part of `model` it reads with what it read last
+time, and skip the work when they match.

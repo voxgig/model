@@ -11,7 +11,7 @@ declare class Model {
     fs: any;
     constructor(mspec: ModelSpec);
     run(): Promise<BuildResult>;
-    start(): Promise<void | BuildResult>;
+    start(): Promise<BuildResult | undefined>;
     stop(): Promise<void>;
 }
 export { Model, BuildSpec, initModel, };

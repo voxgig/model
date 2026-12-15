@@ -185,6 +185,11 @@ Watch mode is built around three ideas:
   build, coalescing the burst into one rebuild.
 - **A serial queue.** Changes enqueue build requests that drain one at a time,
   so rebuilds never overlap within a watcher.
+- **Whole rebuilds.** A rebuild runs the whole pipeline: every action runs,
+  whichever file changed. An action module whose file changed is loaded again
+  (the require cache would otherwise keep the old one), and the action files
+  are watched beside the model's own. The Go port registers actions as
+  compiled functions, so an edited Go action takes a rebuild of the program.
 
 Because the model build and config build are separate watchers, the model's
 sources and the config's sources are tracked independently; a config edit

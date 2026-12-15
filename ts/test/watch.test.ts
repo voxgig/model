@@ -256,6 +256,107 @@ describe('watch', () => {
   })
 
 
+  // start() resolves with the initial build's result once the watchers are
+  // listening, so a change written straight away is seen.
+  test('start-resolves-when-listening', async () => {
+    const base = GEN + '/wat07/model'
+    await rm(GEN + '/wat07', { recursive: true, force: true })
+    await mkdir(base + '/.model-config', { recursive: true })
+    await writeFile(base + '/model.aontu', 'val: @"./zed.aontu"\n')
+    await writeFile(base + '/zed.aontu', '1')
+    await writeFile(base + '/.model-config/model-config.aontu',
+      'sys: model: action: {}\n')
+
+    const out = base + '/model.json'
+    const model = new Model({ path: base + '/model.aontu', base, debug: 'silent' })
+
+    try {
+      const br = await model.start()
+      assert.ok(br?.ok)
+      assert.strictEqual(await readVal(out), 1)
+
+      await writeFile(base + '/zed.aontu', '2')
+      assert.ok(
+        await waitFor(async () => (await readVal(out)) === 2),
+        'a change written as start() resolves should rebuild')
+    }
+    finally {
+      await model.stop()
+    }
+  })
+
+
+  // A file the model starts to import during a watch is watched from then on.
+  test('new-import-is-watched', async () => {
+    const base = GEN + '/wat09/model'
+    await rm(GEN + '/wat09', { recursive: true, force: true })
+    await mkdir(base, { recursive: true })
+    await writeFile(base + '/model.aontu', 'val: 1\n')
+    await writeFile(base + '/zed.aontu', '2')
+
+    const out = base + '/model.json'
+    const model = new Model({ path: base + '/model.aontu', base, config: false, debug: 'silent' })
+
+    try {
+      await model.start()
+      await writeFile(base + '/model.aontu', 'val: @"./zed.aontu"\n')
+      assert.ok(await waitFor(async () => (await readVal(out)) === 2))
+
+      await new Promise(r => setTimeout(r, 250))
+      await writeFile(base + '/zed.aontu', '3')
+      assert.ok(
+        await waitFor(async () => (await readVal(out)) === 3),
+        'a change to the newly imported file should rebuild')
+    }
+    finally {
+      await model.stop()
+    }
+  })
+
+
+  // In watch mode the action files are watched too, and an edited action is
+  // loaded again rather than taken from the require cache.
+  test('edited-action-is-reloaded', async () => {
+    const dir = GEN + '/wat08'
+    const base = dir + '/model'
+    await rm(dir, { recursive: true, force: true })
+    await mkdir(base + '/.model-config', { recursive: true })
+    await mkdir(dir + '/build', { recursive: true })
+    await writeFile(base + '/model.aontu', 'val: 1\n')
+    await writeFile(base + '/.model-config/model-config.aontu',
+      "sys: model: action: { gen: load: 'build/gen' }\n")
+
+    const gen = (text: string) =>
+      "const Path = require('node:path')\n" +
+      'module.exports = async function gen(model, build) {\n' +
+      "  build.fs.writeFileSync(Path.resolve(build.path, '..', '..', 'gen.txt'), " +
+      JSON.stringify(text) + ')\n' +
+      '  return { ok: true }\n' +
+      '}\n'
+    await writeFile(dir + '/build/gen.js', gen('v1'))
+
+    const model = new Model({ path: base + '/model.aontu', base, debug: 'silent' })
+
+    try {
+      await model.start()
+      assert.strictEqual(await read(dir + '/gen.txt'), 'v1')
+
+      await writeFile(dir + '/build/gen.js', gen('v2'))
+      assert.ok(
+        await waitFor(async () => 'v2' === await read(dir + '/gen.txt')),
+        'editing the action should rebuild with the edited action')
+    }
+    finally {
+      await model.stop()
+    }
+
+    await writeFile(dir + '/build/gen.js', gen('v3'))
+    const br = await new Model({ path: base + '/model.aontu', base, debug: 'silent' }).run()
+    assert.ok(br.ok)
+    assert.strictEqual(await read(dir + '/gen.txt'), 'v3')
+  })
+
+
   // With config disabled, start() watches the model directly (no config
   // watcher): the initial build runs and produces output, and stop() releases
   // the watcher cleanly.
@@ -351,6 +452,30 @@ describe('watch-internals', () => {
     finally {
       await w.stop()
     }
+  })
+
+
+  // A stop during the initial build ends start() without a watcher, and a
+  // stop while chokidar is still scanning still lets start() settle.
+  test('stop-during-start-settles', async () => {
+    const dir = GEN + '/wat-stopstart'
+    await rm(dir, { recursive: true, force: true })
+    await mkdir(dir, { recursive: true })
+    await writeFile(dir + '/a.aontu', 'a: 1\n')
+
+    const spec = { name: 'ss', path: dir + '/a.aontu', base: dir, fs: Fs, res: [] }
+
+    const w1: any = new Watch(spec as any, silentLog())
+    const started = w1.start()
+    await w1.stop()
+    assert.ok((await started).ok)
+    assert.strictEqual(w1.fsw, undefined)
+
+    const w2: any = new Watch(spec as any, silentLog())
+    await w2.add(dir + '/a.aontu')
+    const listening = w2.start(false)
+    await w2.stop()
+    assert.strictEqual(await listening, undefined)
   })
 
 
