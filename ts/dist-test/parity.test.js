@@ -44,11 +44,13 @@ async function buildModelJson(name, src) {
         fs: fs_1.default,
         base,
         path: path_1.default.join(base, 'model.aontu'),
-        // As the Model wires them: the msg check first (pre), then the model
-        // producer (post). A row therefore asserts both that the source passes
-        // the built-in checks and that it serializes to the expected bytes.
+        // As the Model wires them: the msg check first (pre), then the snapshot
+        // and the model producer (post). A row therefore asserts both that the
+        // source passes the built-in checks and that it serializes to the
+        // expected bytes.
         res: [
             { path: '/', build: msg_1.msg_producer },
+            { path: '/', build: model_1.snapshot_producer },
             { path: '/', build: model_1.model_producer },
         ],
     }, log);

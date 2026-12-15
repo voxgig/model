@@ -93,6 +93,10 @@ class Model {
                 },
                 {
                     path: '/',
+                    build: model_1.snapshot_producer
+                },
+                {
+                    path: '/',
                     build: local_1.local_producer
                 },
                 {

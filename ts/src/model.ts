@@ -25,7 +25,7 @@ import type {
 import { Config, CONFIG_FILE, prepareConfig, readBack } from './config'
 import { Watch } from './watch'
 
-import { model_producer } from './producer/model'
+import { model_producer, snapshot_producer } from './producer/model'
 import { local_producer } from './producer/local'
 import { msg_producer } from './producer/msg'
 
@@ -130,6 +130,10 @@ class Model {
         {
           path: '/',
           build: msg_producer
+        },
+        {
+          path: '/',
+          build: snapshot_producer
         },
         {
           path: '/',

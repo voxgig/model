@@ -346,3 +346,69 @@ func TestFailedBuildKeepsThePreviousModelFile(t *testing.T) {
 		t.Fatalf("model file not updated: %s", now)
 	}
 }
+
+// An action may change the model it is handed, and a later action sees the
+// change. The model file holds the model as resolved.
+func TestModelFileHoldsTheModelAsResolved(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "m.aontu", "a: 1\nb: c: 2\n")
+
+	var seen string
+	actions := map[string]ActionDef{
+		"mark": {Run: func(model map[string]any, _ *Build, _ *BuildContext) ActionResult {
+			model["added"] = 1
+			delete(model, "a")
+			model["b"].(map[string]any)["c"] = 9
+			return ActionResult{OK: true}
+		}},
+		"read": {Run: func(model map[string]any, _ *Build, _ *BuildContext) ActionResult {
+			data, _ := marshalModel(model)
+			seen = string(data)
+			return ActionResult{OK: true}
+		}},
+	}
+	br := New(ModelSpec{
+		Path: filepath.Join(dir, "m.aontu"), Actions: actions, Order: []string{"mark", "read"},
+	}).Run()
+	if !br.OK {
+		t.Fatalf("run failed: %v", br.Errs)
+	}
+
+	if want := "{\n  \"added\": 1,\n  \"b\": {\n    \"c\": 9\n  }\n}"; seen != want {
+		t.Fatalf("the second action saw:\n%s", seen)
+	}
+	file, err := os.ReadFile(filepath.Join(dir, "m.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "{\n  \"a\": 1,\n  \"b\": {\n    \"c\": 2\n  }\n}"; string(file) != want {
+		t.Fatalf("the model file holds:\n%s", file)
+	}
+}
+
+// The state actions share is not where the build keeps the model's bytes.
+func TestBuildStateCannotReplaceTheModelFile(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "m.aontu", "a: 1\n")
+
+	ran := false
+	actions := map[string]ActionDef{
+		"claim": {Run: func(_ map[string]any, _ *Build, ctx *BuildContext) ActionResult {
+			ran = true
+			ctx.State["snapshot"] = []byte("not json")
+			return ActionResult{OK: true}
+		}},
+	}
+	br := New(ModelSpec{Path: filepath.Join(dir, "m.aontu"), Actions: actions}).Run()
+	if !br.OK || !ran {
+		t.Fatalf("run failed: ok=%v ran=%v %v", br.OK, ran, br.Errs)
+	}
+
+	file, err := os.ReadFile(filepath.Join(dir, "m.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "{\n  \"a\": 1\n}"; string(file) != want {
+		t.Fatalf("the model file holds:\n%s", file)
+	}
+}

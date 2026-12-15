@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const VERSION = "0.6.0"
+const VERSION = "0.6.1"
 
 const DefaultIdle = 111 * time.Millisecond
 
@@ -57,6 +57,7 @@ func New(spec ModelSpec) *Model {
 			// Checks message declarations (pre phase), so an inconsistent
 			// main.msg fails the build before any output is written.
 			{Path: "/", Build: MsgProducer},
+			{Path: "/", Build: SnapshotProducer},
 			{Path: "/", Build: LocalProducer},
 			{Path: "/", Build: ModelProducer},
 		},

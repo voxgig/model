@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.model_producer = void 0;
+exports.snapshot_producer = exports.model_producer = void 0;
 const path_1 = __importDefault(require("path"));
 function jsonify(value, indent) {
     if (Array.isArray(value)) {
@@ -44,6 +44,26 @@ function jstr(value) {
     return undefined === out ? undefined :
         out.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
+// Keyed by the run's context, not kept in ctx.state: an action is handed
+// that state and could replace the text.
+const SNAPSHOT = new WeakMap();
+// Serializes the model before an action of the post phase can change the
+// object it is handed. The model producer writes this text.
+const snapshot_producer = async (build, ctx) => {
+    if ('post' === ctx.step) {
+        SNAPSHOT.set(ctx, jsonify(build.model, ''));
+    }
+    return {
+        ok: true,
+        name: 'snapshot',
+        reload: false,
+        step: ctx.step,
+        active: true,
+        errs: [],
+        runlog: []
+    };
+};
+exports.snapshot_producer = snapshot_producer;
 // Builds the main model file, after unification.
 const model_producer = async (build, ctx) => {
     let pr = {
@@ -58,7 +78,8 @@ const model_producer = async (build, ctx) => {
     if ('post' !== ctx.step) {
         return pr;
     }
-    let json = jsonify(build.model, '');
+    const held = SNAPSHOT.get(ctx);
+    let json = null == held ? jsonify(build.model, '') : held;
     let filename = path_1.default.basename(build.path);
     let filenameparts = filename.match(/^(.*)\.[^.]+$/);
     if (filenameparts) {

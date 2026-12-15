@@ -50,6 +50,30 @@ function jstr(value: any): string | undefined {
 }
 
 
+// Keyed by the run's context, not kept in ctx.state: an action is handed
+// that state and could replace the text.
+const SNAPSHOT = new WeakMap<BuildContext, string>()
+
+
+// Serializes the model before an action of the post phase can change the
+// object it is handed. The model producer writes this text.
+const snapshot_producer: Producer = async (build: Build, ctx: BuildContext) => {
+  if ('post' === ctx.step) {
+    SNAPSHOT.set(ctx, jsonify(build.model, ''))
+  }
+
+  return {
+    ok: true,
+    name: 'snapshot',
+    reload: false,
+    step: ctx.step,
+    active: true,
+    errs: [],
+    runlog: []
+  }
+}
+
+
 // Builds the main model file, after unification.
 const model_producer: Producer = async (build: Build, ctx: BuildContext) => {
   let pr: ProducerResult = {
@@ -66,7 +90,8 @@ const model_producer: Producer = async (build: Build, ctx: BuildContext) => {
     return pr
   }
 
-  let json = jsonify(build.model, '')
+  const held = SNAPSHOT.get(ctx)
+  let json = null == held ? jsonify(build.model, '') : held
 
   let filename = Path.basename(build.path)
   let filenameparts = filename.match(/^(.*)\.[^.]+$/)
@@ -104,5 +129,6 @@ const model_producer: Producer = async (build: Build, ctx: BuildContext) => {
 }
 
 export {
-  model_producer
+  model_producer,
+  snapshot_producer,
 }

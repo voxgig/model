@@ -11,15 +11,35 @@ import (
 	"strings"
 )
 
-func ModelProducer(b *Build, ctx *BuildContext) ProducerResult {
-	pr := ProducerResult{OK: true, Name: "model", Step: ctx.Step, Active: true}
+// SnapshotProducer serializes the model before a post action can change
+// the map it is handed. ModelProducer writes these bytes.
+func SnapshotProducer(b *Build, ctx *BuildContext) ProducerResult {
+	pr := ProducerResult{OK: true, Name: "snapshot", Step: ctx.Step, Active: true}
 	if ctx.Step != StepPost {
 		return pr
 	}
 
 	data, err := marshalModel(b.Model)
 	if err != nil {
-		return fail("model", ctx.Step, err)
+		return fail("snapshot", ctx.Step, err)
+	}
+	ctx.snapshot = data
+	return pr
+}
+
+func ModelProducer(b *Build, ctx *BuildContext) ProducerResult {
+	pr := ProducerResult{OK: true, Name: "model", Step: ctx.Step, Active: true}
+	if ctx.Step != StepPost {
+		return pr
+	}
+
+	data := ctx.snapshot
+	if data == nil {
+		var err error
+		data, err = marshalModel(b.Model)
+		if err != nil {
+			return fail("model", ctx.Step, err)
+		}
 	}
 
 	name := filepath.Base(b.Path)
