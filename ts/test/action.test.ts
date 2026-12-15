@@ -167,4 +167,30 @@ describe('action', () => {
     assert.strictEqual(JSON.parse(Fs.readFileSync(p.json, 'utf8')).a, 3)
   })
 
+
+
+  // A dry run redirects build.fs to memory and nothing else: node:fs, held
+  // by the action itself, still writes to disk.
+  test('dryrun-redirects-build-fs-only', async () => {
+    const writeFileSync = Fs.writeFileSync
+    const p = project('dryrun-boundary', declare(['gen']), {
+      gen: "const NodeFs = require('node:fs')\n" +
+        "  const dir = Path.resolve(build.path, '..', '..')\n" +
+        "  build.fs.writeFileSync(Path.join(dir, 'via-build-fs.txt'), 'x')\n" +
+        "  NodeFs.writeFileSync(Path.join(dir, 'via-node-fs.txt'), 'x')\n" +
+        "  globalThis.__actionRuns.push(build.dryrun)\n" +
+        '  return { ok: true }',
+    })
+
+    RUNS.length = 0
+    const br = await new Model({ path: p.path, debug: 'silent', dryrun: true }).run()
+
+    assert.ok(br.ok)
+    assert.deepStrictEqual(RUNS, ['gen', true])
+    assert.strictEqual(Fs.existsSync(Path.join(p.dir, 'via-build-fs.txt')), false)
+    assert.strictEqual(Fs.existsSync(Path.join(p.dir, 'via-node-fs.txt')), true)
+    assert.strictEqual(Fs.existsSync(p.json), false)
+    assert.strictEqual(Fs.writeFileSync, writeFileSync)
+  })
+
 })

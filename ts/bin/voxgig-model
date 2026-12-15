@@ -284,7 +284,9 @@ Usage:
 
   <args> are the command arguments:
 
-    --dryrun        Perform a dry run, where no files are modified.
+    --dryrun        Perform a dry run: build.fs writes to memory, so the model
+                    file is not written. An action that writes another way
+                    still writes to disk.
     -y
 
     --build <spec>  Provide a jsonic specification for build actions.

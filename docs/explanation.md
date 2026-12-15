@@ -224,9 +224,11 @@ build. A dry run of a project with no config, or with a legacy one, therefore
 builds and watches as a real run does. The same seam lets you supply any `fs` implementation to build
 entirely in memory.
 
-This is a pragmatic, internal-use safeguard — it covers the standard write
-methods, not every conceivable path to disk. An action that bypasses `build.fs`
-escapes it.
+The redirection is confined to `build.fs`; the `node:fs` module itself is
+never changed. An action that writes with its own `node:fs`, through a child
+process, or through a library that holds its own filesystem writes to disk in a
+dry run, and is expected to check `build.dryrun` instead. In Go the same holds
+for `Build.FS` and `Build.Dryrun`.
 
 
 ## Error handling philosophy
@@ -255,9 +257,10 @@ than hidden:
   and a model file change at the very same moment, two model builds can overlap.
   The per-build error reset makes this self-healing, but unifying the two
   watchers' queues is future work.
-- **Dry-run coverage.** The read-only filesystem shim covers the common write
-  methods; it is explicitly "not complete." Treat `--dryrun` as a strong
-  convenience, not a security boundary.
+- **Dry-run coverage.** Only `build.fs` is redirected, and only its common
+  write methods. A write by any other route reaches disk. Treat `--dryrun` as
+  a convenience for actions that write through `build.fs` or check
+  `build.dryrun`, not as a security boundary.
 - **Project layout assumption.** Action `load` paths resolve against the
   directory two levels up from the root model file, which bakes in the
   `project/model/model.aontu` convention.

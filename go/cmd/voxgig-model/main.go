@@ -34,7 +34,7 @@ func run(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("voxgig-model", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	watch := fs.Bool("w", false, "watch and rebuild on change")
-	dryrun := fs.Bool("y", false, "dry run (write nothing to disk)")
+	dryrun := fs.Bool("y", false, "dry run: Build.FS writes to memory; an action writing another way still writes to disk")
 	level := fs.String("g", "info", "log level: trace|debug|info|warn|error|silent")
 	noConfig := fs.Bool("no-config", false, "skip the .model-config build: no configured action runs, and the model is still written (use -y to inspect safely)")
 	fs.Usage = func() {

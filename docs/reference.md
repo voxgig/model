@@ -35,7 +35,7 @@ generated model JSON is written next to the root file.
 | `--model <file>` | `-m` | string | first positional | Root model file path. |
 | `--watch` | `-w` | boolean | `false` | Watch source and config files; rebuild on change. Runs until interrupted. |
 | `--debug <level>` | `-g` | string | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`. |
-| `--dryrun` | `-y` | boolean | `false` | Resolve and run the build, but redirect all file writes to an in-memory filesystem (nothing touches disk). |
+| `--dryrun` | `-y` | boolean | `false` | Resolve and run the build, with `build.fs` writing to memory. The model file and anything an action writes through `build.fs` stay off disk; an action that writes another way, such as its own `node:fs` or a child process, still writes to disk, and can check `build.dryrun`. |
 | `--build <jsonic>` | `-b` | string | `''` | A [jsonic](https://github.com/jsonic-lang/jsonic) document of build arguments, exposed to actions as `build.args`. |
 | `--no-config` | | boolean | `false` | Skip the `.model-config` build entirely: nothing is auto-created, no config-declared actions run, and the model is built on its own. |
 | `--help` | `-h` | boolean | | Print usage and exit. |
@@ -343,7 +343,7 @@ interface ModelSpec {
   require?: any        // project root used to resolve action modules
   buildargs?: any      // build arguments, exposed as build.args
   debug?: boolean | string  // log level (string) or true => 'debug'
-  dryrun?: boolean     // redirect writes to an in-memory fs
+  dryrun?: boolean     // build.fs writes to memory; other writes still reach disk
   config?: boolean     // resolve .model-config (default true); false skips it
   idle?: number        // watch debounce in ms (default 111)
   fs?: any             // a custom fs implementation (e.g. memfs)

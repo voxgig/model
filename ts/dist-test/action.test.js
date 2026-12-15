@@ -127,5 +127,26 @@ function declare(names) {
         node_assert_1.default.ok(br.ok);
         node_assert_1.default.strictEqual(JSON.parse(node_fs_1.default.readFileSync(p.json, 'utf8')).a, 3);
     });
+    // A dry run redirects build.fs to memory and nothing else: node:fs, held
+    // by the action itself, still writes to disk.
+    (0, node_test_1.test)('dryrun-redirects-build-fs-only', async () => {
+        const writeFileSync = node_fs_1.default.writeFileSync;
+        const p = project('dryrun-boundary', declare(['gen']), {
+            gen: "const NodeFs = require('node:fs')\n" +
+                "  const dir = Path.resolve(build.path, '..', '..')\n" +
+                "  build.fs.writeFileSync(Path.join(dir, 'via-build-fs.txt'), 'x')\n" +
+                "  NodeFs.writeFileSync(Path.join(dir, 'via-node-fs.txt'), 'x')\n" +
+                "  globalThis.__actionRuns.push(build.dryrun)\n" +
+                '  return { ok: true }',
+        });
+        RUNS.length = 0;
+        const br = await new model_1.Model({ path: p.path, debug: 'silent', dryrun: true }).run();
+        node_assert_1.default.ok(br.ok);
+        node_assert_1.default.deepStrictEqual(RUNS, ['gen', true]);
+        node_assert_1.default.strictEqual(node_fs_1.default.existsSync(node_path_1.default.join(p.dir, 'via-build-fs.txt')), false);
+        node_assert_1.default.strictEqual(node_fs_1.default.existsSync(node_path_1.default.join(p.dir, 'via-node-fs.txt')), true);
+        node_assert_1.default.strictEqual(node_fs_1.default.existsSync(p.json), false);
+        node_assert_1.default.strictEqual(node_fs_1.default.writeFileSync, writeFileSync);
+    });
 });
 //# sourceMappingURL=action.test.js.map

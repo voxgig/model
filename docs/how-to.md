@@ -309,9 +309,14 @@ voxgig-model --dryrun model/model.aontu
 new Model({ path: 'model/model.aontu', base: 'model', dryrun: true })
 ```
 
-The build runs fully — the model resolves and actions execute — but every write
-(sync or promise-based) is redirected to an in-memory filesystem. Nothing on
-disk changes. This is the safe way to test a model or a new action.
+The build runs fully: the model resolves and actions execute. Writes through
+`build.fs`, sync or promise-based, go to an in-memory filesystem, so the model
+file and everything an action writes through `build.fs` stay off disk.
+
+Only `build.fs` is redirected. An action that writes with its own `node:fs`,
+starts a child process, or calls a library that writes for it still changes
+the disk. Such an action checks `build.dryrun` and skips its writes when it is
+`true`.
 
 
 ## Build against an in-memory filesystem
