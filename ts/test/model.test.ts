@@ -66,4 +66,35 @@ describe('model', () => {
       assert.equal(buildFs[mode], Fs.constants[mode], mode)
     }
   })
+
+
+  // Without a base, the model reads and writes beside its root file, as the
+  // command line does, and the config's actions run.
+  test('the base defaults to the directory of the path', async () => {
+    const dir = Path.join(__dirname, '..', 'test', '_gen', 'default-base')
+    Fs.rmSync(dir, { recursive: true, force: true })
+    Fs.mkdirSync(Path.join(dir, 'model', '.model-config'), { recursive: true })
+    Fs.mkdirSync(Path.join(dir, 'build'), { recursive: true })
+    Fs.writeFileSync(Path.join(dir, 'model', 'model.aontu'), 'a: 1\n')
+    Fs.writeFileSync(Path.join(dir, 'model', '.model-config', 'model-config.aontu'),
+      "sys: model: action: { hello: load: 'build/hello' }\n")
+    Fs.writeFileSync(Path.join(dir, 'build', 'hello.js'),
+      "const Path = require('node:path')\n" +
+      'module.exports = async (model, build) => {\n' +
+      "  build.fs.writeFileSync(Path.resolve(build.path, '..', '..', 'hello.txt'), 'hi')\n" +
+      '  return { ok: true }\n' +
+      '}\n')
+
+    const stray = Path.join(process.cwd(), 'undefined')
+    const strayBefore = Fs.existsSync(stray)
+
+    const model = new Model({ path: Path.join(dir, 'model', 'model.aontu'), debug: 'silent' })
+    const br = await model.run()
+
+    assert.ok(br.ok)
+    assert.equal(Fs.readFileSync(Path.join(dir, 'hello.txt'), 'utf8'), 'hi')
+    assert.ok(Fs.existsSync(Path.join(dir, 'model', 'model.json')))
+    assert.ok(Fs.existsSync(Path.join(dir, 'model', '.model-config', 'model-config.json')))
+    assert.equal(Fs.existsSync(stray), strayBefore)
+  })
 })

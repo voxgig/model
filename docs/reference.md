@@ -323,7 +323,7 @@ class Model {
 ```ts
 interface ModelSpec {
   path?: string        // root model file path
-  base?: string        // model base directory (defaults from path)
+  base?: string        // model base directory (default: the directory of path)
   require?: any        // project root used to resolve action modules
   buildargs?: any      // build arguments, exposed as build.args
   debug?: boolean | string  // log level (string) or true => 'debug'

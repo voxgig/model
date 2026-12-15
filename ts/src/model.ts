@@ -3,6 +3,7 @@
 
 // Not a namespace import, whose copy reads the deprecated F_OK getters.
 import NodeFs from 'node:fs'
+import Path from 'node:path'
 
 import { memfs as MemFs } from 'memfs'
 
@@ -43,6 +44,8 @@ class Model {
 
   constructor(mspec: ModelSpec) {
     const self = this
+
+    mspec = withBase(mspec)
 
     this.fs = copyFs(mspec.fs || NodeFs)
 
@@ -216,6 +219,14 @@ function makeConfig(mspec: ModelSpec, log: Log, fs: any, trigger_model_build: Pr
   }
 
   return new Config(cspec, log, prep)
+}
+
+
+function withBase(mspec: ModelSpec): ModelSpec {
+  if (null != mspec.base || null == mspec.path) {
+    return mspec
+  }
+  return { ...mspec, base: Path.dirname(mspec.path) }
 }
 
 

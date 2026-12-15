@@ -7,6 +7,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.initModel = exports.Model = void 0;
 // Not a namespace import, whose copy reads the deprecated F_OK getters.
 const node_fs_1 = __importDefault(require("node:fs"));
+const node_path_1 = __importDefault(require("node:path"));
 const memfs_1 = require("memfs");
 const util_1 = require("@voxgig/util");
 const config_1 = require("./config");
@@ -20,6 +21,7 @@ class Model {
     constructor(mspec) {
         this.trigger_model = false;
         const self = this;
+        mspec = withBase(mspec);
         this.fs = copyFs(mspec.fs || node_fs_1.default);
         if (mspec.dryrun) {
             makeReadOnly(this.fs);
@@ -164,6 +166,12 @@ function makeConfig(mspec, log, fs, trigger_model_build) {
         fs: cfs,
     };
     return new config_1.Config(cspec, log, prep);
+}
+function withBase(mspec) {
+    if (null != mspec.base || null == mspec.path) {
+        return mspec;
+    }
+    return { ...mspec, base: node_path_1.default.dirname(mspec.path) };
 }
 const ACCESS_MODES = ['F_OK', 'R_OK', 'W_OK', 'X_OK'];
 // A spread skips the access modes where fs hides them behind deprecated

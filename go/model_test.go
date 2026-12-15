@@ -184,3 +184,39 @@ func TestStartWithoutConfig(t *testing.T) {
 		t.Fatal("Config() should be nil when config is disabled")
 	}
 }
+
+// Without a Base, the model reads its config and writes its JSON beside the
+// root file, and the config's actions run.
+func TestModelBaseDefaultsFromPath(t *testing.T) {
+	dir := t.TempDir()
+	mdir := filepath.Join(dir, "model")
+	cdir := filepath.Join(mdir, ".model-config")
+	if err := os.MkdirAll(cdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, mdir, "model.aontu", "a: 1\n")
+	writeFile(t, cdir, "model-config.aontu", "sys: model: action: { hello: load: 'x' }\n")
+
+	ran := false
+	m := New(ModelSpec{
+		Path: filepath.Join(mdir, "model.aontu"),
+		Actions: map[string]ActionDef{"hello": {Run: func(map[string]any, *Build, *BuildContext) ActionResult {
+			ran = true
+			return ActionResult{OK: true}
+		}}},
+	})
+	if br := m.Run(); !br.OK {
+		t.Fatalf("run failed: %v", br.Errs)
+	}
+	if !ran {
+		t.Fatal("the config's action did not run")
+	}
+	for _, f := range []string{"model.json", filepath.Join(".model-config", "model-config.json")} {
+		if _, err := os.Stat(filepath.Join(mdir, f)); err != nil {
+			t.Fatalf("%s not written beside the root file: %v", f, err)
+		}
+	}
+	if m.Build().Base != mdir {
+		t.Fatalf("base = %q, want %q", m.Build().Base, mdir)
+	}
+}
