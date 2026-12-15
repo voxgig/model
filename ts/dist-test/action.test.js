@@ -148,5 +148,16 @@ function declare(names) {
         node_assert_1.default.strictEqual(node_fs_1.default.existsSync(p.json), false);
         node_assert_1.default.strictEqual(node_fs_1.default.writeFileSync, writeFileSync);
     });
+    // idle belongs to the watcher; actions validate build.spec against a
+    // closed shape that has no such key.
+    (0, node_test_1.test)('build-spec-carries-no-idle', async () => {
+        const p = project('spec-keys', declare(['gen']), {
+            gen: "globalThis.__actionRuns.push('idle' in build.spec)\n  return { ok: true }",
+        });
+        RUNS.length = 0;
+        node_assert_1.default.ok((await new model_1.Model({ path: p.path, debug: 'silent' }).run()).ok);
+        node_assert_1.default.ok((await new model_1.Model({ path: p.path, debug: 'silent', idle: 50 }).run()).ok);
+        node_assert_1.default.deepStrictEqual(RUNS, ['gen', false, 'gen', false]);
+    });
 });
 //# sourceMappingURL=action.test.js.map

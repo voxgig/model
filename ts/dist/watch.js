@@ -12,7 +12,9 @@ const node_fs_1 = require("node:fs");
 const promises_1 = require("fs/promises");
 class Watch {
     constructor(bspec, log) {
-        this.wspec = bspec;
+        // Actions such as apidef's validate build.spec against a closed shape.
+        const { idle, ...wspec } = bspec;
+        this.wspec = wspec;
         this.log = log;
         this.name = bspec.name || 'model';
         this.lastChangeTime = 0;
@@ -27,7 +29,7 @@ class Watch {
         this.running = false;
         this.lastrun = undefined;
         this.stopped = false;
-        this.idle = bspec.idle || 111;
+        this.idle = idle || 111;
         this.mode = {
             mod: null == bspec.watch?.mod ? true : true == bspec.watch?.mod,
             add: true === bspec.watch?.add,

@@ -193,4 +193,18 @@ describe('action', () => {
     assert.strictEqual(Fs.writeFileSync, writeFileSync)
   })
 
+
+  // idle belongs to the watcher; actions validate build.spec against a
+  // closed shape that has no such key.
+  test('build-spec-carries-no-idle', async () => {
+    const p = project('spec-keys', declare(['gen']), {
+      gen: "globalThis.__actionRuns.push('idle' in build.spec)\n  return { ok: true }",
+    })
+
+    RUNS.length = 0
+    assert.ok((await new Model({ path: p.path, debug: 'silent' }).run()).ok)
+    assert.ok((await new Model({ path: p.path, debug: 'silent', idle: 50 }).run()).ok)
+    assert.deepStrictEqual(RUNS, ['gen', false, 'gen', false])
+  })
+
 })

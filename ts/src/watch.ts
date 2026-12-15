@@ -50,7 +50,9 @@ class Watch {
   }
 
   constructor(bspec: BuildSpec, log: Log) {
-    this.wspec = bspec
+    // Actions such as apidef's validate build.spec against a closed shape.
+    const { idle, ...wspec } = bspec
+    this.wspec = wspec
     this.log = log
 
     this.name = bspec.name || 'model'
@@ -67,7 +69,7 @@ class Watch {
     this.lastrun = undefined
     this.stopped = false
 
-    this.idle = bspec.idle || 111
+    this.idle = idle || 111
 
     this.mode = {
       mod: null == bspec.watch?.mod ? true : true == bspec.watch?.mod,
