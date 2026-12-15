@@ -8,6 +8,7 @@ const node_assert_1 = __importDefault(require("node:assert"));
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const node_child_process_1 = require("node:child_process");
+const pino_1 = __importDefault(require("pino"));
 const model_1 = require("../dist/model");
 (0, node_test_1.describe)('model', () => {
     (0, node_test_1.test)('happy', () => { });
@@ -75,6 +76,20 @@ const model_1 = require("../dist/model");
         node_assert_1.default.ok(node_fs_1.default.existsSync(node_path_1.default.join(dir, 'model', 'model.json')));
         node_assert_1.default.ok(node_fs_1.default.existsSync(node_path_1.default.join(dir, 'model', '.model-config', 'model-config.json')));
         node_assert_1.default.equal(node_fs_1.default.existsSync(stray), strayBefore);
+    });
+    // A logger passed as the log option receives the model's output.
+    (0, node_test_1.test)('the log option is the logger the model writes to', async () => {
+        const base = node_path_1.default.join(__dirname, '..', 'test', '_gen', 'log-option');
+        node_fs_1.default.rmSync(base, { recursive: true, force: true });
+        node_fs_1.default.mkdirSync(base, { recursive: true });
+        node_fs_1.default.writeFileSync(node_path_1.default.join(base, 'model.aontu'), 'a: 1\n');
+        const lines = [];
+        const log = (0, pino_1.default)({ level: 'info' }, { write: (line) => lines.push(JSON.parse(line)) });
+        const model = new model_1.Model({ path: node_path_1.default.join(base, 'model.aontu'), base, config: false, log: log });
+        const br = await model.run();
+        node_assert_1.default.ok(br.ok);
+        node_assert_1.default.ok(lines.some(line => 'model' === line.cmp && 'model-init' === line.point));
+        node_assert_1.default.ok(lines.some(line => 'write-model' === line.point));
     });
 });
 //# sourceMappingURL=model.test.js.map

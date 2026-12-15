@@ -331,7 +331,7 @@ interface ModelSpec {
   config?: boolean     // resolve .model-config (default true); false skips it
   idle?: number        // watch debounce in ms (default 111)
   fs?: any             // a custom fs implementation (e.g. memfs)
-  log?: Log            // a pre-built pino logger
+  log?: Log            // a pino logger to write to (default: one built from debug)
   watch?: {            // which filesystem events trigger rebuilds
     mod?: boolean      //   modifications (default true)
     add?: boolean      //   additions     (default false)

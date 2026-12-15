@@ -7,6 +7,8 @@ import Path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 
+import Pino from 'pino'
+
 import { Model } from '../dist/model'
 
 
@@ -96,5 +98,24 @@ describe('model', () => {
     assert.ok(Fs.existsSync(Path.join(dir, 'model', 'model.json')))
     assert.ok(Fs.existsSync(Path.join(dir, 'model', '.model-config', 'model-config.json')))
     assert.equal(Fs.existsSync(stray), strayBefore)
+  })
+
+
+  // A logger passed as the log option receives the model's output.
+  test('the log option is the logger the model writes to', async () => {
+    const base = Path.join(__dirname, '..', 'test', '_gen', 'log-option')
+    Fs.rmSync(base, { recursive: true, force: true })
+    Fs.mkdirSync(base, { recursive: true })
+    Fs.writeFileSync(Path.join(base, 'model.aontu'), 'a: 1\n')
+
+    const lines: any[] = []
+    const log = Pino({ level: 'info' }, { write: (line: string) => lines.push(JSON.parse(line)) })
+
+    const model = new Model({ path: Path.join(base, 'model.aontu'), base, config: false, log: log as any })
+    const br = await model.run()
+
+    assert.ok(br.ok)
+    assert.ok(lines.some(line => 'model' === line.cmp && 'model-init' === line.point))
+    assert.ok(lines.some(line => 'write-model' === line.point))
   })
 })

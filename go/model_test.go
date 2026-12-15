@@ -220,3 +220,81 @@ func TestModelBaseDefaultsFromPath(t *testing.T) {
 		t.Fatalf("base = %q, want %q", m.Build().Base, mdir)
 	}
 }
+
+type recordLog struct {
+	mu     sync.Mutex
+	points []string
+}
+
+func (l *recordLog) add(point string) { l.mu.Lock(); l.points = append(l.points, point); l.mu.Unlock() }
+
+func (l *recordLog) Info(point, _ string)                  { l.add(point) }
+func (l *recordLog) Debug(point, _ string)                 { l.add(point) }
+func (l *recordLog) Error(point string, _ error, _ string) { l.add(point) }
+
+func (l *recordLog) has(point string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, p := range l.points {
+		if p == point {
+			return true
+		}
+	}
+	return false
+}
+
+// A Log passed in the spec receives the build's output.
+func TestModelUsesGivenLog(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "m.aontu", "a: 1\n")
+	log := &recordLog{}
+	off := false
+	m := New(ModelSpec{Path: filepath.Join(dir, "m.aontu"), Config: &off, Log: log})
+	if br := m.Run(); !br.OK {
+		t.Fatalf("run failed: %v", br.Errs)
+	}
+	if !log.has("write-model") {
+		t.Fatalf("the given log saw %v", log.points)
+	}
+}
+
+// The Idle option sets the quiet period the watcher waits for after a change.
+func TestModelIdleDelaysRebuild(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "m.aontu", "val: 1\n")
+
+	var mu sync.Mutex
+	var last any
+	m := New(ModelSpec{
+		Path: filepath.Join(dir, "m.aontu"),
+		Idle: 800 * time.Millisecond,
+		Actions: map[string]ActionDef{
+			"capture": {Run: func(model map[string]any, _ *Build, _ *BuildContext) ActionResult {
+				mu.Lock()
+				last = model["val"]
+				mu.Unlock()
+				return ActionResult{OK: true}
+			}},
+		},
+	})
+	read := func() any { mu.Lock(); defer mu.Unlock(); return last }
+
+	if br := m.Start(); !br.OK {
+		t.Fatalf("initial build failed: %v", br.Errs)
+	}
+	defer m.Stop()
+
+	writeFile(t, dir, "m.aontu", "val: 2\n")
+	time.Sleep(400 * time.Millisecond)
+	if read() != int64(1) {
+		t.Fatalf("rebuilt before the idle period: val = %#v", read())
+	}
+
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) && read() != int64(2) {
+		time.Sleep(30 * time.Millisecond)
+	}
+	if read() != int64(2) {
+		t.Fatalf("no rebuild after the idle period: val = %#v", read())
+	}
+}

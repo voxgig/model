@@ -26,7 +26,7 @@ class Model {
         if (mspec.dryrun) {
             makeReadOnly(this.fs);
         }
-        const pino = (0, util_1.prettyPino)('model', mspec);
+        const pino = mspec.log || (0, util_1.prettyPino)('model', mspec);
         this.log = pino.child({ cmp: 'model' });
         this.log.info({ point: 'model-init' });
         if (this.log.isLevelEnabled('debug')) {
@@ -82,6 +82,7 @@ class Model {
             debug: mspec.debug,
             dryrun: mspec.dryrun,
             buildargs: mspec.buildargs,
+            idle: mspec.idle,
             use: self.config ? { config: self.config } : {},
             res: [
                 // Validates message declarations (pre phase), so an inconsistent
@@ -152,6 +153,7 @@ function makeConfig(mspec, log, fs, trigger_model_build) {
         path: cpath,
         base: cbase,
         debug: mspec.debug,
+        idle: mspec.idle,
         res: [
             // Generate full config model and save as a file.
             {

@@ -217,6 +217,45 @@ describe('watch', () => {
   })
 
 
+  // The idle option sets the quiet period the watcher waits for after a
+  // change, for the model and for the config.
+  test('idle-option-delays-rebuild', async () => {
+    const base = GEN + '/wat06/model'
+    await rm(GEN + '/wat06', { recursive: true, force: true })
+    await mkdir(base + '/.model-config', { recursive: true })
+    await writeFile(base + '/model.aontu', 'val: 1\n')
+    await writeFile(base + '/.model-config/model-config.aontu',
+      'sys: model: action: {}\n')
+
+    const out = base + '/model.json'
+    const model = new Model({
+      path: base + '/model.aontu', base, idle: 1500, debug: 'silent',
+    })
+    assert.strictEqual(model.watch.idle, 1500)
+    assert.strictEqual(model.config?.watch.idle, 1500)
+
+    try {
+      await model.start()
+      assert.ok(
+        await waitFor(async () => (await readVal(out)) === 1),
+        'initial build should produce val:1')
+      await new Promise(r => setTimeout(r, 250))
+
+      await writeFile(base + '/model.aontu', 'val: 2\n')
+      await new Promise(r => setTimeout(r, 700))
+      assert.strictEqual(await readVal(out), 1,
+        'no rebuild before the idle period has passed')
+
+      assert.ok(
+        await waitFor(async () => (await readVal(out)) === 2),
+        'rebuild once the idle period has passed')
+    }
+    finally {
+      await model.stop()
+    }
+  })
+
+
   // With config disabled, start() watches the model directly (no config
   // watcher): the initial build runs and produces output, and stop() releases
   // the watcher cleanly.

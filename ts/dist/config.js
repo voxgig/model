@@ -32,6 +32,7 @@ class Config {
                 ...(spec.res || [])
             ],
             require: spec.require,
+            idle: spec.idle,
             log: this.log,
             fs: spec.fs
         };
