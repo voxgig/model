@@ -145,7 +145,9 @@ tests on that minimum.
    an exact pin here cannot dedupe with it, and npm would nest a second engine
    for this package alone. The aontu floor is the release the toolchain moved
    to together, on or after 0.73, which made `.aontu` the only source
-   extension. **Do not declare `@tabnas/jsonic` or `@tabnas/parser` here.**
+   extension. The range stops below the first release that renames the `top`
+   type (0.77.0), which the toolchain's model files still write; it moves when
+   they do. **Do not declare `@tabnas/jsonic` or `@tabnas/parser` here.**
    aontu pins both exactly and its plugins take them as `>=0` peers. npm
    resolves a range declared here to the newest release, so once that is
    ahead of aontu's pin, aontu's copy is nested under it while the hoisted

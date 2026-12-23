@@ -1,6 +1,6 @@
 {
   "name": "@voxgig/model",
-  "version": "12.1.1",
+  "version": "12.1.2",
   "main": "dist/model.js",
   "type": "commonjs",
   "types": "dist/model.d.ts",
@@ -55,7 +55,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "aontu": ">=0.76.3",
+    "aontu": ">=0.76.3 <0.77.0",
     "chokidar": "6.0.0",
     "memfs": "4.80.0",
     "shape": ">=10"
